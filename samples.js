@@ -52,3 +52,48 @@ export const SAMPLES = {
     { date: "2026-12-01", version: "0.5.3", summary: "MCP Apps search view", breaking: false },
   ],
 };
+
+// Public JSON APIs with CORS, no key. Fetched by the browser, as they are.
+export const SOURCES = {
+  "Star Wars people (SWAPI)": "https://swapi.dev/api/people/",
+  "Star Wars films (swapi.tech)": "https://swapi.tech/api/films",
+  "Studio Ghibli films": "https://ghibliapi.vercel.app/films",
+  "Rick and Morty characters": "https://rickandmortyapi.com/api/character",
+  "TV shows (TVmaze)": "https://api.tvmaze.com/shows?page=1",
+  "Books: “dune” (Open Library)": "https://openlibrary.org/search.json?q=dune&limit=20",
+  "Pokémon (PokeAPI)": "https://pokeapi.co/api/v2/pokemon?limit=30",
+  // Open-Meteo's own documentation example location.
+  "Weather, hourly (Open-Meteo)": "https://api.open-meteo.com/v1/forecast?latitude=52.52&longitude=13.41&hourly=temperature_2m,precipitation_probability,wind_speed_10m&forecast_days=2",
+};
+
+// Broken or awkward data, as text: the page's parser has to cope.
+export const BROKEN = {
+  "Broken: loose JSON (comments, quotes, commas)": `[
+  // exported by hand from a spreadsheet
+  { name: 'Kara Toprak', year: 1997, label: 'self-released', tracks: 9, },
+  { name: 'Demo II', year: 1996, label: None, tracks: 'n/a', },
+  { name: "Live in Kadıköy", year: '2001', label: "Hammer", tracks: 12, notes: 'bootleg, poor sound' },
+]`,
+  "Broken: CSV with text numbers": `city,population,area_km2,founded,capital
+Tokyo,"14,094,034",2194,1457,yes
+Istanbul,"15,655,924",5343,-660,no
+Reykjavik,139875,273,874,yes
+Kyoto,unknown,827,794,no
+Ankara,"5,803,482",24521,unknown,yes`,
+  "Broken: JSON lines log": `{"ts":"2026-12-01T10:00:02Z","level":"info","msg":"server started","ms":12}
+{"ts":"2026-12-01T10:00:09Z","level":"warn","msg":"slow query on memories","ms":1840}
+{"ts":"2026-12-01T10:01:13Z","level":"error","msg":"qdrant unreachable, retrying","ms":5003}
+{"ts":"2026-12-01T10:01:20Z","level":"info","msg":"qdrant back","ms":7}
+{"ts":"2026-12-01T10:02:44Z","level":"warn","msg":"rate limit hit for client 3","ms":0}`,
+  "Broken: cryptic keys": `[{"f1":"Nausicaä of the Valley of the Wind","f2":1984,"f3":"Hayao Miyazaki","f4":117,"f5":7.9},
+ {"f1":"Castle in the Sky","f2":1986,"f3":"Hayao Miyazaki","f4":124,"f5":8.0},
+ {"f1":"Grave of the Fireflies","f2":1988,"f3":"Isao Takahata","f4":89,"f5":8.5},
+ {"f1":"Only Yesterday","f2":1991,"f3":"Isao Takahata","f4":118,"f5":7.6},
+ {"f1":"Whisper of the Heart","f2":1995,"f3":"Yoshifumi Kondō","f4":111,"f5":7.9}]`,
+  "Broken: ragged rows, HTML, nulls": `{"page":1,"payload":{"entries":[
+ {"id":7,"title":"<b>Moonwyrm</b> — demo build","status":"OK","size":"512 MB","updated":"2026-11-02"},
+ {"id":8,"title":"Pharmakon","status":"ok","updated":null,"tags":["alchemy","sim"]},
+ {"id":9,"title":"Heliobane <i>(Amiga)</i>","status":"FAILED","size":"1.2 GB","updated":"2026-11-20","error":"chip RAM exhausted"},
+ {"id":10,"status":"ok","size":"88 MB","updated":"yesterday"},
+ {"id":"11","title":"Studs Up","status":"ok","size":"2 GB","updated":"2026-11-30"}]}}`,
+};

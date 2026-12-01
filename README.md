@@ -51,14 +51,62 @@ flock -w 900 /tmp/godot-gpu.lock node tools/bench.mjs Qwen3-4B-q4f16_1-MLC bench
 
 ## Samples
 
-`samples.js` holds synthetic data shaped like Arda's backends:
-- a Reliquary search result
-- an Amiga test matrix
-- beta bug reports with screenshots
-- a release history
+`samples.js` holds three groups of data.
 
-You can also paste any JSON array of objects, or an object with a `results`
-array.
+**Synthetic data** shaped like Arda's backends: a Reliquary search result, an
+Amiga test matrix, beta bug reports with screenshots, a release history.
+
+**Public JSON APIs** fetched live by the browser. They need no key and send
+CORS headers: SWAPI (Star Wars people), swapi.tech (films), Studio Ghibli,
+Rick and Morty, TVmaze, Open Library, PokeAPI and Open-Meteo. Open-Meteo uses
+its own documentation example location.
+
+**Broken data:**
+- loose JSON with comments, single quotes and trailing commas
+- CSV whose numbers are text
+- JSON lines
+- cryptic keys (`f1`…`f5`)
+- ragged rows with HTML and nulls, nested under `payload.entries`
+
+You can also paste JSON, JSON lines or CSV.
+
+## Cleaning the data (`data.js`)
+
+Everything here is deterministic. The model never repairs data. It reads the
+cleaned result, and the page lists what was repaired.
+
+1. **Parse.** Strict JSON first. Then JSON lines. Then loose JSON: comments,
+   single quotes, unquoted keys, trailing commas, `NaN`, Python's
+   `True/False/None`. Then CSV or TSV with a header line.
+2. **Find the rows.** A list of records anywhere two levels down (`results`,
+   `docs`, `result`, `payload.entries`). If there is none, columns of equal
+   length are zipped into rows (Open-Meteo's `hourly`). A list of lists uses its
+   first list as the header.
+3. **Flatten.** Nested objects go one level deep (`origin.name`). Lists of
+   links become a count. Lists of values are joined with commas.
+4. **Normalize.**
+   - A column of mostly numeric text becomes numbers (`"14,094,034"`).
+   - `"unknown"`, `"n/a"`, `"-"` and similar placeholders become empty.
+   - HTML is stripped.
+   - Yes/no columns become booleans.
+5. **Describe.** Each field gets a kind: number, boolean, date, image, link,
+   short text or long text. The model sees at most 16 fields, the best-filled,
+   with links last.
+
+## Styles
+
+The view has four styles, each a set of CSS variables and a few shape rules in
+`index.html`:
+
+| Style | Look | For |
+|---|---|---|
+| `paper` | the default | anything |
+| `terminal` | green monospace on black | logs, metrics |
+| `workbench` | the Amiga 1.3 palette and window bars | retro computing, games |
+| `editorial` | serif on cream | films, books, people |
+
+The model picks one as part of the spec (`style` is an enum in the schema), and
+the viewer can override it from the style menu.
 
 ## Findings (2026-12-01, RX 9060 XT, headless Chrome 158, Vulkan, WebLLM 0.2.88)
 
@@ -94,3 +142,30 @@ Results:
   The model adds value in field choice, titles, and above all in following a
   viewer's free-text hint, which the rules cannot do.
 - **The built-in Claude browser pane has no WebGPU adapter.** Use Chrome.
+
+## Round 2 (2026-12-01): APIs, broken data, styles
+
+`data.js` handled every API and broken sample. The repair notes above are its
+own output. Known misreadings:
+- Rick and Morty's `status: "unknown"` is a real value, but it is read as empty.
+- Sizes with units (`"512 MB"`) stay text.
+- A single bad date (`"yesterday"`) keeps the column a date only because the
+  threshold is 75%.
+
+Qwen3 4B, before the GPU fault below:
+- **Layout:** cards for the memories, a gallery grouped by game for the bug
+  reports, a timeline for the releases. The "worst runs first" hint sorted by
+  `worst_lines` descending.
+- **Style:** editorial for films and people, workbench for the bug reports.
+  Without a hint, it chose cards (not a table) for the test matrix.
+- **SWAPI:** a timeline sorted by `created`. The rules chose a table, which is
+  better here.
+
+**GPU fault.** On the 8th request (SWAPI with a hint, 501 prompt tokens) the
+driver logged an amdgpu `gfx` ring timeout from the Chrome process and reset the
+ring. The ring is shared with the desktop. WebGPU reported a lost device, and
+every later request failed. Since then:
+- The page drops the engine on a lost device and asks for a fresh Load.
+- `tools/bench.mjs` stops at the first one.
+
+The remaining datasets in that run were drawn by the rules only.

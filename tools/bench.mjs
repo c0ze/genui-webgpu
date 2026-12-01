@@ -3,6 +3,8 @@
 // Needs the page served at http://localhost:8798/ (python3 -m http.server 8798).
 // Chrome's profile (and so the model cache) is $GENUI_PROFILE or ~/.cache/genui-webgpu/chrome.
 // On the shared GPU, run it under the lock: flock -w 900 /tmp/godot-gpu.lock node tools/bench.mjs
+// It drives the GPU that also draws the desktop: one run on 2026-12-01 caused an amdgpu gfx ring
+// timeout and reset (kernel log). Run it when a desktop hiccup does not matter.
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -12,7 +14,12 @@ const MODEL = process.argv[2] || "Qwen3-4B-q4f16_1-MLC";
 const OUT = process.argv[3] || "bench-out";
 const PROFILE = process.env.GENUI_PROFILE || join(homedir(), ".cache/genui-webgpu/chrome");
 const PORT = 9333;
-const HINTS = { "Amiga test matrix": "worst runs first", "Beta bug reports": "group by game" };
+const HINTS = {
+  "sample:Amiga test matrix": "worst runs first",
+  "sample:Beta bug reports": "group by game",
+  "api:Star Wars people (SWAPI)": "tallest first, make it look like an old Amiga",
+  "api:Weather, hourly (Open-Meteo)": "when will it rain?",
+};
 
 mkdirSync(OUT, { recursive: true });
 mkdirSync(PROFILE, { recursive: true });
@@ -76,7 +83,7 @@ try {
                         return /Chosen in|failed|Could not/.test(s) ? s : false })()`, 15 * 60 * 1000, "the model");
   console.log(`load + first answer: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
-  const names = await evaluate(`[...document.getElementById("dataset").options].map(o => o.value).filter(v => v !== "paste")`);
+  const names = await evaluate(`[...document.getElementById("dataset").options].map(o => o.value).filter(v => !v.startsWith("paste:"))`);
   const results = [];
   for (const name of names) {
     for (const hint of [null, HINTS[name]].filter((h) => h !== undefined)) {
@@ -84,12 +91,15 @@ try {
                       document.getElementById("hint").value = ${JSON.stringify(hint || "")};
                       document.getElementById("status").textContent = ""; document.getElementById("run").click(); true`);
       const status = await until(`(() => { const s = document.getElementById("status").textContent;
-                                            return /Chosen in|failed/.test(s) ? s : false })()`, 120000, name);
+                                            return /Chosen in|failed|Could not/.test(s) ? s : false })()`, 120000, name);
       const spec = JSON.parse(await evaluate(`document.getElementById("spec").textContent`));
+      const fixes = await evaluate(`document.getElementById("fixes").textContent`);
       const file = `${name.replace(/\W+/g, "-").toLowerCase()}${hint ? "-hint" : ""}.png`;
       await shot(file);
-      results.push({ dataset: name, hint, status, spec, screenshot: file });
-      console.log(`\n== ${name}${hint ? ` (hint: ${hint})` : ""}\n${status}\n${JSON.stringify(spec)}`);
+      results.push({ dataset: name, hint, status, fixes, spec, screenshot: file });
+      // A lost device means the GPU reset: stop rather than keep loading it.
+      if (/GPU device was lost/.test(status)) throw new Error("GPU device lost; stopping (see journalctl -k for amdgpu ring timeouts)");
+      console.log(`\n== ${name}${hint ? ` (hint: ${hint})` : ""}\n${status}${fixes ? "\n" + fixes : ""}\n${JSON.stringify(spec)}`);
     }
   }
   writeFileSync(join(OUT, `results-${MODEL}.json`), JSON.stringify({ model: MODEL, adapter: gpu, results }, null, 2));

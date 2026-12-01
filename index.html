@@ -52,6 +52,38 @@
   .timeline li { position: relative; }
   .timeline li::before { content: ""; position: absolute; left: -21px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
   .timeline time { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  #fixes { font-size: 12px; color: var(--accent); margin-top: 8px; }
+  #source { font-size: 11px; color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; margin-top: 6px; }
+
+  /* Styles the model (or the viewer) picks for the view: each is a set of
+     variables plus a few shape rules. Paper is the page's own look. */
+  #view { --radius: 8px; --font: inherit; --hfont: inherit; background: var(--bg); color: var(--text);
+          font-family: var(--font); border-radius: 10px; padding: 14px; min-height: 200px; }
+  #view h2 { font-family: var(--hfont); }
+  #view .item, #view .entry, #view table { border-radius: var(--radius); }
+  #view[data-style="terminal"] {
+    --bg: #0b0f0b; --panel: #0f150f; --text: #a8f0a0; --muted: #5fa55a; --line: #1f3a1f; --accent: #e8d44d;
+    --radius: 0; --font: var(--mono); --hfont: var(--mono); font-size: 13px;
+  }
+  #view[data-style="terminal"] h2::before { content: "$ "; color: var(--muted); }
+  #view[data-style="terminal"] .item, #view[data-style="terminal"] .entry { border-style: dashed; }
+  #view[data-style="workbench"] {
+    --bg: #0055aa; --panel: #0055aa; --text: #ffffff; --muted: #c8d8f0; --line: #ffffff; --accent: #ff8800;
+    --radius: 0; --font: var(--mono); --hfont: var(--mono);
+  }
+  #view[data-style="workbench"] .item, #view[data-style="workbench"] .entry, #view[data-style="workbench"] table { border-width: 2px; box-shadow: 3px 3px 0 #000; }
+  #view[data-style="workbench"] .head { background: #ffffff; color: #0055aa; margin: -10px -12px 6px; padding: 2px 8px; }
+  #view[data-style="workbench"] .gallery .head { margin: 0 0 6px; }
+  #view[data-style="workbench"] .badge { background: var(--accent); color: #000; border-color: #000; border-radius: 0; }
+  #view[data-style="workbench"] th { background: #ffffff; color: #0055aa; }
+  #view[data-style="editorial"] {
+    --bg: #fbf8f1; --panel: #fbf8f1; --text: #1f1b16; --muted: #6e6457; --line: #d9cfbf; --accent: #9b2c2c;
+    --radius: 0; --font: "Iowan Old Style", "Palatino Linotype", Georgia, serif; --hfont: var(--font); font-size: 15px;
+  }
+  #view[data-style="editorial"] h2 { font-size: 28px; font-weight: 600; letter-spacing: -.01em; border-bottom: 2px solid var(--text); padding-bottom: 6px; }
+  #view[data-style="editorial"] .item { border-width: 0 0 1px; padding: 12px 0; }
+  #view[data-style="editorial"] .badge { border: 0; font-variant: small-caps; letter-spacing: .05em; font-size: 13px; }
+  #view[data-style="editorial"] .head strong { font-size: 18px; }
 </style>
 </head>
 <body>
@@ -60,6 +92,7 @@
   <select id="dataset" aria-label="Dataset"></select>
   <input id="hint" placeholder="Optional: what do you want to see? (e.g. worst runs first)">
   <button id="run" type="button">Choose layout</button>
+  <select id="style" aria-label="Style"></select>
   <select id="model" aria-label="Model">
     <option value="Qwen3-4B-q4f16_1-MLC">Qwen3 4B (~2.3 GB)</option>
     <option value="Qwen3-1.7B-q4f16_1-MLC">Qwen3 1.7B (~1 GB)</option>
@@ -69,11 +102,13 @@
   <button id="load" type="button">Load model</button>
 </header>
 <div id="status">Starting…</div>
-<textarea id="paste" hidden placeholder='An array of objects, or an object with a "results" array'></textarea>
+<textarea id="paste" hidden placeholder="JSON (strict or loose), JSON lines, or CSV with a header"></textarea>
 <main>
   <aside>
     <div class="label">Layout decided by: <strong id="decided-by"></strong></div>
     <pre id="spec"></pre>
+    <div id="fixes"></div>
+    <div id="source"></div>
   </aside>
   <section id="view" aria-live="polite"></section>
 </main>
