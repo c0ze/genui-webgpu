@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const MODEL = process.argv[2] || "Qwen3-1.7B-q4f16_1-MLC";
+const MODEL = process.argv[2] || "Qwen3-4B-q4f16_1-MLC";
 const OUT = process.argv[3] || "bench-out";
 const PROFILE = process.env.GENUI_PROFILE || join(homedir(), ".cache/genui-webgpu/chrome");
 const PORT = 9333;

@@ -46,7 +46,7 @@ page uses the rules only.
 the specs, timings and screenshots. Run it under the shared GPU lock:
 
 ```sh
-flock -w 900 /tmp/godot-gpu.lock node tools/bench.mjs Qwen3-1.7B-q4f16_1-MLC bench-out
+flock -w 900 /tmp/godot-gpu.lock node tools/bench.mjs Qwen3-4B-q4f16_1-MLC bench-out/Qwen3-4B
 ```
 
 ## Samples
@@ -59,3 +59,38 @@ flock -w 900 /tmp/godot-gpu.lock node tools/bench.mjs Qwen3-1.7B-q4f16_1-MLC ben
 
 You can also paste any JSON array of objects, or an object with a `results`
 array.
+
+## Findings (2026-12-01, RX 9060 XT, headless Chrome 158, Vulkan, WebLLM 0.2.88)
+
+Measured with `tools/bench.mjs` on the four samples, with and without a hint.
+
+| | Qwen3 1.7B | Qwen3 4B |
+|---|---|---|
+| Download (first load) | ~1 GB, 75 s | ~2.3 GB, 141 s |
+| Load from browser cache | 13 s | 17 s |
+| Generation | ~70 tok/s | ~46 tok/s |
+| Answer, schema seen before | 2.5 s | 4.3 s |
+| Answer, new schema | ~10 s | ~11 s |
+| Layout right (of 4) | 4 | 4 |
+| Fields sensible | often reads `id` or `date` first | titles first, sensible badges and sorts |
+| Follows hints | sorts and groups as asked; turned a table into a list | yes |
+
+Results:
+- **The grammar does the heavy lifting.** Making every slot an enum of the data's
+  keys of the right kind made the answers usable. Before that, both models put
+  text fields in `image` and chose a gallery for data with no pictures.
+  Afterwards nothing is invalid by construction: a gallery is offered only when
+  there is an image field, a timeline only when there is a date.
+- **Grammar compile time dominates.** WebLLM compiles a grammar for each new
+  schema, which takes about 8 s, and the schema changes whenever the data's keys
+  change. Repeat shapes are fast. To avoid the cost, either cache per key set
+  (already happens for the same schema string) or use one fixed schema with
+  free-string keys and validate afterwards.
+- **Qwen3 still emits an empty `<think></think>`** before the JSON with
+  `enable_thinking: false`. The page strips it.
+- **4B is the default.** Its answers are good enough to show without the rules.
+  1.7B picks the right layout but weaker fields.
+- **Rules are a fine fallback.** They get the layout right on all four samples.
+  The model adds value in field choice, titles, and above all in following a
+  viewer's free-text hint, which the rules cannot do.
+- **The built-in Claude browser pane has no WebGPU adapter.** Use Chrome.
