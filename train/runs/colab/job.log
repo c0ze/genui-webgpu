@@ -1,0 +1,121 @@
+versions 5.25.0 0.22.0 0.2.9 2.14.1+cu130 NVIDIA L4
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights:   0%|          | 1/311 [00:00<01:24,  3.68it/s]Loading weights:  14%|█▍        | 43/311 [00:00<00:01, 146.98it/s]Loading weights:  27%|██▋       | 83/311 [00:00<00:00, 228.81it/s]Loading weights:  41%|████      | 127/311 [00:00<00:00, 290.46it/s]Loading weights:  55%|█████▍    | 171/311 [00:00<00:00, 332.83it/s]Loading weights:  69%|██████▉   | 215/311 [00:00<00:00, 359.45it/s]Loading weights:  83%|████████▎ | 259/311 [00:00<00:00, 379.70it/s]Loading weights:  97%|█████████▋| 303/311 [00:00<00:00, 391.42it/s]Loading weights: 100%|██████████| 311/311 [00:01<00:00, 309.67it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1315.71it/s]
+Fetching 21 files:   0%|          | 0/21 [00:00<?, ?it/s]Fetching 21 files: 100%|██████████| 21/21 [00:00<00:00, 1540.51it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1477.98it/s]
+/usr/local/lib/python3.13/dist-packages/transformers/modeling_utils.py:3206: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+trainable params: 17,432,576 || all params: 1,738,007,552 || trainable%: 1.0030
+examples 1537 max tokens 671
+[transformers] `use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`.
+step 10/289 loss 0.8704 lr 1.43e-04 49s
+step 20/289 loss 0.3102 lr 2.00e-04 95s
+step 30/289 loss 0.3376 lr 1.98e-04 141s
+step 40/289 loss 0.2437 lr 1.96e-04 186s
+step 50/289 loss 0.2702 lr 1.92e-04 230s
+step 60/289 loss 0.2037 lr 1.87e-04 275s
+step 70/289 loss 0.1822 lr 1.80e-04 321s
+step 80/289 loss 0.1988 lr 1.73e-04 367s
+step 90/289 loss 0.1809 lr 1.65e-04 413s
+step 100/289 loss 0.1382 lr 1.55e-04 455s
+step 110/289 loss 0.1273 lr 1.46e-04 502s
+step 120/289 loss 0.1480 lr 1.35e-04 547s
+step 130/289 loss 0.1459 lr 1.24e-04 592s
+step 140/289 loss 0.1431 lr 1.13e-04 637s
+step 150/289 loss 0.1431 lr 1.02e-04 682s
+step 160/289 loss 0.1394 lr 9.03e-05 727s
+step 170/289 loss 0.1436 lr 7.90e-05 773s
+step 180/289 loss 0.1524 lr 6.80e-05 819s
+step 190/289 loss 0.1117 lr 5.74e-05 865s
+step 200/289 loss 0.0933 lr 4.74e-05 906s
+step 210/289 loss 0.1056 lr 3.80e-05 953s
+step 220/289 loss 0.1256 lr 2.95e-05 998s
+step 230/289 loss 0.0916 lr 2.19e-05 1044s
+step 240/289 loss 0.0961 lr 1.53e-05 1090s
+step 250/289 loss 0.1112 lr 9.76e-06 1136s
+step 260/289 loss 0.1047 lr 5.44e-06 1181s
+step 270/289 loss 0.1133 lr 2.35e-06 1227s
+step 280/289 loss 0.1114 lr 5.28e-07 1273s
+step 289/289 loss 0.0926 lr 0.00e+00 1314s
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+WARNING:huggingface_hub.utils._http:Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+SAVED lora-1.7b
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights:   1%|          | 2/311 [00:00<00:17, 17.54it/s]Loading weights:  42%|████▏     | 131/311 [00:00<00:00, 719.20it/s]Loading weights:  85%|████████▍ | 263/311 [00:00<00:00, 981.64it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 885.65it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1436.55it/s]
+Fetching 21 files:   0%|          | 0/21 [00:00<?, ?it/s]Fetching 21 files: 100%|██████████| 21/21 [00:00<00:00, 1604.82it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1578.42it/s]
+/usr/local/lib/python3.13/dist-packages/transformers/modeling_utils.py:3206: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+trainable params: 10,092,544 || all params: 606,142,464 || trainable%: 1.6650
+examples 1537 max tokens 671
+[transformers] `use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`.
+step 10/289 loss 0.6895 lr 1.43e-04 27s
+step 20/289 loss 0.3182 lr 2.00e-04 51s
+step 30/289 loss 0.3557 lr 1.98e-04 75s
+step 40/289 loss 0.2669 lr 1.96e-04 99s
+step 50/289 loss 0.2816 lr 1.92e-04 121s
+step 60/289 loss 0.2293 lr 1.87e-04 145s
+step 70/289 loss 0.1962 lr 1.80e-04 168s
+step 80/289 loss 0.2262 lr 1.73e-04 192s
+step 90/289 loss 0.1971 lr 1.65e-04 216s
+step 100/289 loss 0.1444 lr 1.55e-04 238s
+step 110/289 loss 0.1323 lr 1.46e-04 262s
+step 120/289 loss 0.1567 lr 1.35e-04 286s
+step 130/289 loss 0.1467 lr 1.24e-04 309s
+step 140/289 loss 0.1569 lr 1.13e-04 333s
+step 150/289 loss 0.1559 lr 1.02e-04 356s
+step 160/289 loss 0.1498 lr 9.03e-05 380s
+step 170/289 loss 0.1491 lr 7.90e-05 403s
+step 180/289 loss 0.1761 lr 6.80e-05 427s
+step 190/289 loss 0.1230 lr 5.74e-05 451s
+step 200/289 loss 0.0993 lr 4.74e-05 473s
+step 210/289 loss 0.1143 lr 3.80e-05 497s
+step 220/289 loss 0.1318 lr 2.95e-05 520s
+step 230/289 loss 0.0891 lr 2.19e-05 544s
+step 240/289 loss 0.1114 lr 1.53e-05 568s
+step 250/289 loss 0.1239 lr 9.76e-06 592s
+step 260/289 loss 0.1297 lr 5.44e-06 615s
+step 270/289 loss 0.1299 lr 2.35e-06 639s
+step 280/289 loss 0.1240 lr 5.28e-07 663s
+step 289/289 loss 0.1056 lr 0.00e+00 684s
+SAVED lora-0.6b
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights:   0%|          | 1/311 [00:00<01:23,  3.73it/s]Loading weights:  14%|█▍        | 44/311 [00:00<00:01, 150.75it/s]Loading weights:  28%|██▊       | 87/311 [00:00<00:00, 242.12it/s]Loading weights:  41%|████      | 127/311 [00:00<00:00, 291.95it/s]Loading weights:  55%|█████▍    | 171/311 [00:00<00:00, 334.97it/s]Loading weights:  69%|██████▉   | 215/311 [00:00<00:00, 364.00it/s]Loading weights:  83%|████████▎ | 259/311 [00:00<00:00, 384.13it/s]Loading weights:  97%|█████████▋| 303/311 [00:00<00:00, 396.19it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 313.82it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1496.90it/s]
+Fetching 21 files:   0%|          | 0/21 [00:00<?, ?it/s]Fetching 21 files: 100%|██████████| 21/21 [00:00<00:00, 1671.26it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1404.52it/s]
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+DONE eval-lora-1.7b.jsonl
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights:   0%|          | 1/311 [00:00<01:21,  3.80it/s]Loading weights:  14%|█▍        | 43/311 [00:00<00:01, 148.76it/s]Loading weights:  28%|██▊       | 87/311 [00:00<00:00, 243.96it/s]Loading weights:  41%|████      | 127/311 [00:00<00:00, 292.55it/s]Loading weights:  55%|█████▍    | 171/311 [00:00<00:00, 335.32it/s]Loading weights:  69%|██████▉   | 215/311 [00:00<00:00, 363.01it/s]Loading weights:  83%|████████▎ | 259/311 [00:00<00:00, 381.01it/s]Loading weights:  97%|█████████▋| 303/311 [00:00<00:00, 393.11it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 313.29it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1214.53it/s]
+Fetching 21 files:   0%|          | 0/21 [00:00<?, ?it/s]Fetching 21 files: 100%|██████████| 21/21 [00:00<00:00, 1567.94it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1386.15it/s]
+DONE eval-base-1.7b.jsonl
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights:   1%|          | 2/311 [00:00<00:17, 17.63it/s]Loading weights:  42%|████▏     | 131/311 [00:00<00:00, 724.67it/s]Loading weights:  85%|████████▍ | 263/311 [00:00<00:00, 979.37it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 890.23it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1252.89it/s]
+Fetching 21 files:   0%|          | 0/21 [00:00<?, ?it/s]Fetching 21 files: 100%|██████████| 21/21 [00:00<00:00, 1649.29it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1497.81it/s]
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+DONE eval-lora-0.6b.jsonl
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights:   0%|          | 1/311 [00:00<00:36,  8.61it/s]Loading weights:  42%|████▏     | 131/311 [00:00<00:00, 716.61it/s]Loading weights:  85%|████████▍ | 263/311 [00:00<00:00, 979.50it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 879.72it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1365.14it/s]
+Fetching 21 files:   0%|          | 0/21 [00:00<?, ?it/s]Fetching 21 files: 100%|██████████| 21/21 [00:00<00:00, 1629.16it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1396.37it/s]
+DONE eval-base-0.6b.jsonl
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Fetching 3 files:   0%|          | 0/3 [00:00<?, ?it/s]Fetching 3 files:  33%|███▎      | 1/3 [00:02<00:04,  2.30s/it]Fetching 3 files:  67%|██████▋   | 2/3 [00:24<00:13, 13.72s/it]Fetching 3 files: 100%|██████████| 3/3 [00:24<00:00,  8.00s/it]
+Loading weights:   0%|          | 0/398 [00:00<?, ?it/s]Loading weights:   0%|          | 1/398 [00:00<00:55,  7.20it/s]Loading weights:   6%|▌         | 22/398 [00:00<00:03, 109.63it/s]Loading weights:  11%|█         | 42/398 [00:00<00:02, 145.74it/s]Loading weights:  16%|█▋        | 65/398 [00:00<00:01, 175.10it/s]Loading weights:  22%|██▏       | 86/398 [00:00<00:01, 185.20it/s]Loading weights:  28%|██▊       | 110/398 [00:00<00:01, 201.01it/s]Loading weights:  33%|███▎      | 131/398 [00:00<00:01, 201.94it/s]Loading weights:  39%|███▊      | 154/398 [00:00<00:01, 207.47it/s]Loading weights:  44%|████▍     | 175/398 [00:00<00:01, 205.80it/s]Loading weights:  50%|████▉     | 198/398 [00:01<00:00, 210.69it/s]Loading weights:  55%|█████▌    | 220/398 [00:01<00:00, 211.45it/s]Loading weights:  61%|██████    | 242/398 [00:01<00:00, 211.83it/s]Loading weights:  66%|██████▋   | 264/398 [00:01<00:00, 212.09it/s]Loading weights:  72%|███████▏  | 286/398 [00:01<00:00, 211.92it/s]Loading weights:  77%|███████▋  | 308/398 [00:01<00:00, 212.09it/s]Loading weights:  83%|████████▎ | 330/398 [00:01<00:00, 212.60it/s]Loading weights:  88%|████████▊ | 352/398 [00:01<00:00, 212.72it/s]Loading weights:  94%|█████████▍| 374/398 [00:01<00:00, 211.44it/s]Loading weights:  99%|█████████▉| 396/398 [00:02<00:00, 211.13it/s]Loading weights: 100%|██████████| 398/398 [00:02<00:00, 198.73it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1434.65it/s]
+Fetching 21 files:   0%|          | 0/21 [00:00<?, ?it/s]Fetching 21 files: 100%|██████████| 21/21 [00:00<00:00, 1649.26it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1432.62it/s]
+DONE eval-base-4b.jsonl
+EVALDONE
+Error: Command '['/content/mlcenv/bin/python3', '-m', 'ensurepip', '--upgrade', '--default-pip']' returned non-zero exit status 1.
+CONVERT FAILED
+ALLDONE

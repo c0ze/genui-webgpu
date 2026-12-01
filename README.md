@@ -169,3 +169,113 @@ every later request failed. Since then:
 - `tools/bench.mjs` stops at the first one.
 
 The remaining datasets in that run were drawn by the rules only.
+
+## Round 3 (2026-12-02): a fine-tuned small model
+
+Goal: a LoRA on Qwen3 0.6B or 1.7B that fills the spec as well as Qwen3 4B, so
+the page downloads 0.3 to 1 GB instead of 2.3 GB. Everything is in `train/`.
+
+**Dataset.**
+- `domains.mjs`, `synth.mjs` and `build.mjs` make datasets from 60 made-up
+  domains (8 held out for the eval), the real samples and `fixtures/` (eight
+  public APIs saved once).
+  Each dataset is turned into a prompt and a schema by the page's own code
+  (`spec.js`, split out of `app.js` so that node and the page share it). Some
+  datasets are broken on purpose, and some prompts carry a viewer's hint.
+- `label.py` has Claude Opus (the `claude` CLI) write the spec for each
+  prompt. Every answer is checked against that prompt's schema, and answers
+  that fail it go to `data/rejects.jsonl`.
+- `make_sft.py` writes the chat pairs. Thinking is off, so the completion is
+  the JSON and `<|im_end|>`.
+- The split: 1,537 training pairs, and 102 eval prompts from domains that are
+  not in the training set and from the real datasets
+  (`data/sft_train.jsonl`, `data/eval.jsonl`).
+- `show_pairs.py` wrote `data/sample-pairs.md`, the 20 pairs shown before
+  training.
+
+**Training** (`colab_run.py`, all on one Colab L4):
+- `vm_train.py`: LoRA r 16, alpha 32, on every attention and MLP projection.
+  3 epochs, lr 2e-4 with cosine decay, a batch of 16 built from micro-batches
+  of 4, loss only on the completion. The 1.7B took about 22 minutes.
+- `vm_eval.py` makes each model answer the 102 eval prompts under the same
+  grammar WebLLM 0.2.88 builds: xgrammar, strict mode, any whitespace, at most
+  16 whitespace characters in a row.
+
+**Conversion to WebLLM** (`vm_convert.sh`, `q4f16.py`). `mlc_llm
+convert_weight` (nightly 0.26.dev6) segfaults while compiling its quantize
+function, on CPU and on CUDA. Instead:
+- The LoRA is merged in fp16.
+- `q4f16.py` writes MLC's q4f16_1 in numpy, into the layout of mlc-ai's own
+  `tensor-cache.json` (names, shapes, shards, offsets). The page therefore
+  reuses WebLLM's prebuilt model library.
+- Checked against mlc-ai's Qwen3-0.6B conversion: `q4f16.py` turns the base
+  weights into the same bytes in all 9 shards.
+
+**Scores.** The table is `score.py` over `train/runs/colab/` (full tables in
+`score.md`).
+- Each cell is the % of the 102 eval prompts where the model's slot equals
+  Claude Opus's.
+- "cols J" is the mean Jaccard of the column sets. "col 1" is the first column.
+  "all 10" means all ten field slots match.
+- Every model gave valid JSON on 102 of 102 prompts.
+- "q4" is the shipped q4f16_1 weights, turned back into fp16
+  (`q4_dequant.py`) and run the same way.
+
+| model | download | layout | style | primary | secondary | badge | sort_by | group_by | cols J | col 1 | all 10 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Qwen3 0.6B | 0.34 GB | 50 | 33 | 68 | 35 | 39 | 54 | 81 | 0.77 | 55 | 0 |
+| 0.6B + LoRA | | 85 | 73 | 89 | 72 | 73 | 77 | 96 | 0.85 | 90 | 16 |
+| 0.6B + LoRA, q4 | 0.34 GB | 66 | 49 | 77 | 59 | 64 | 70 | 96 | 0.82 | 80 | 4 |
+| Qwen3 1.7B | 0.94 GB | 75 | 50 | 69 | 32 | 48 | 68 | 74 | 0.79 | 73 | 2 |
+| 1.7B + LoRA | | 86 | 81 | 90 | 77 | 75 | 80 | 97 | 0.87 | 94 | 26 |
+| **1.7B + LoRA, q4** | **0.94 GB** | **75** | **72** | **89** | **58** | **75** | **81** | **94** | **0.84** | **91** | **17** |
+| Qwen3 4B | 2.3 GB | 62 | 42 | 69 | 31 | 57 | 75 | 81 | 0.84 | 75 | 1 |
+
+Results:
+- **The 1.7B LoRA, as shipped (q4), beats the 4B** on every slot except two.
+  It ties on cols J, and it trails by 2 points on the image slot (98 vs 100),
+  which is not in the table. It is 2.4 times smaller.
+- **Its biggest gains are style and the fields.** Style is 72 vs 42,
+  secondary 58 vs 31, and the first column 91 vs 75.
+- **Quantization costs a lot, and it costs the 0.6B most.** In fp16 the 0.6B
+  LoRA is nearly as good as the 1.7B LoRA. At q4 it falls back to roughly the
+  level of the base 1.7B. The 1.7B loses 11 points on layout and 19 on
+  secondary.
+- **Ways to win that back:** quantization-aware training, a higher LoRA rank,
+  or q4f32 or q8 weights, if WebLLM's prebuilt libraries fit them.
+- **The answers are shorter.** The LoRAs average about 110 output tokens; the
+  bases average 127 to 129.
+
+Caveats:
+- **The reference is the labeller.** The LoRAs learned from Claude Opus, so
+  agreeing with Opus favours them. Against the 4B's own answers, every model
+  agrees on only 54 to 75% of layouts (the last table in `score.md`). The
+  table measures "writes specs like Opus", not ground truth.
+- **These are not the browser's numbers.** The scores come from HF
+  `generate` with greedy decoding on CUDA. WebGPU's kernels and sampling may
+  differ.
+- **The 4B was run again with the whitespace cap.** Without the cap, 8 of
+  its 102 answers ran into whitespace and never closed their JSON
+  (`eval-base-4b-uncapped.jsonl`). The page always has the cap, so the table
+  uses the capped run.
+- **No browser test yet.** This session ran no WebGPU test on the local GPU.
+  The weights are installed and checked against their md5s.
+
+**Serving the fine-tuned weights.** The parts (`mlc-*.tar.part*`) and
+`models/` are git-ignored. `train/install_model.sh 1.7b` (or `0.6b`) does the
+following:
+- joins the parts;
+- copies the shards and `tensor-cache.json` to
+  `models/Qwen3-1.7B-genui-q4f16_1-MLC/resolve/main/`;
+- checks every shard's md5;
+- fetches `mlc-chat-config.json` and the tokenizer from mlc-ai's repo.
+
+`app.js` registers both models (`FINE_TUNED`) with the prebuilt model library
+of their base. The page serves them from `models/` on the same `http.server`.
+To rebuild everything:
+
+```sh
+python3 train/colab_run.py       # train, evaluate and convert on a Colab L4
+train/install_model.sh 1.7b
+python3 train/score.py
+```

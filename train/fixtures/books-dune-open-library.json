@@ -1,0 +1,1063 @@
+{
+ "numFound": 48286,
+ "start": 0,
+ "numFoundExact": true,
+ "num_found": 48286,
+ "documentation_url": "https://openlibrary.org/dev/docs/api/search",
+ "q": "dune",
+ "offset": null,
+ "docs": [
+  {
+   "author_key": [
+    "OL79034A"
+   ],
+   "author_name": [
+    "Frank Herbert"
+   ],
+   "cover_edition_key": "OL32848840M",
+   "cover_height": 500,
+   "cover_i": 11481354,
+   "cover_width": 317,
+   "ebook_access": "borrowable",
+   "edition_count": 155,
+   "first_publish_year": 1965,
+   "has_fulltext": true,
+   "ia": [
+    "isbn_9780340765906",
+    "diuna0000herb",
+    "duin0000herb",
+    "illustrateddune00fran",
+    "dune00herb_5",
+    "dune0000fran",
+    "isbn_0425080021",
+    "dunedunechronicl00fran",
+    "dunefran00fran",
+    "dune0000herb_a7n1",
+    "dune00fran",
+    "dune0000herb_x0j6",
+    "duneherb00herb",
+    "duneherb00herb",
+    "duneherb00herb",
+    "dune00herb",
+    "dune000herb",
+    "derwstenplanet00herb"
+   ],
+   "ia_collection": [
+    "California-State-Suggested-Reading",
+    "americana",
+    "americanuniversity-ol",
+    "belmont-ol",
+    "binghamton-ol",
+    "books",
+    "cnusd-ol",
+    "cua-ol",
+    "delawarecountydistrictlibrary",
+    "delawarecountydistrictlibrary-ol",
+    "denverpubliclibrary-ol",
+    "drakeuniversity-ol",
+    "framingham-ol",
+    "goffstownlibrary-ol",
+    "hamiltonpubliclibrary-ol",
+    "inlibrary",
+    "internetarchivebooks",
+    "ithacacollege-ol",
+    "johnshopkins-ol",
+    "library_of_atlantis",
+    "miltonpubliclibrary-ol",
+    "occidentalcollegelibrary-ol",
+    "openlibrary-d-ol",
+    "printdisabled",
+    "randolph-macon-college-ol",
+    "riceuniversity-ol",
+    "rochester-ol",
+    "schroederlibrary-ol",
+    "the-claremont-colleges-ol",
+    "toronto",
+    "tulsacc-ol",
+    "ualberta_historical_school",
+    "ualbertawiedrick",
+    "udc-ol",
+    "unb-ol",
+    "uni-ol",
+    "university_of_alberta_libraries",
+    "universityofcoloradoboulder-ol",
+    "wilsoncollege-ol",
+    "wrlc-ol"
+   ],
+   "key": "/works/OL893414W",
+   "language": [
+    "rus",
+    "eng",
+    "ukr",
+    "ger",
+    "tur",
+    "heb",
+    "gre",
+    "fre",
+    "por",
+    "pol",
+    "rum",
+    "spa",
+    "dut",
+    "ita"
+   ],
+   "lending_edition_s": "OL10630547M",
+   "lending_identifier_s": "isbn_9780340765906",
+   "public_scan_b": false,
+   "series_key": [
+    "OL331367L"
+   ],
+   "series_name": [
+    "Dune"
+   ],
+   "series_position": [
+    "1"
+   ],
+   "title": "Dune"
+  },
+  {
+   "author_key": [
+    "OL79034A"
+   ],
+   "author_name": [
+    "Frank Herbert"
+   ],
+   "cover_edition_key": "OL8890326M",
+   "cover_height": 500,
+   "cover_i": 980253,
+   "cover_width": 306,
+   "ebook_access": "borrowable",
+   "edition_count": 101,
+   "first_publish_year": 1969,
+   "has_fulltext": true,
+   "ia": [
+    "dune20000herb",
+    "messiiadiunydeti00herb",
+    "elmesiasdedune0000herb",
+    "dunemessiahbookt00herb",
+    "dunemessiahbookt00herb",
+    "dunemessiah02herb",
+    "isbn_0450012298",
+    "dunemessiah0000unse",
+    "dunemessiah00herb",
+    "dunemessiah00fran",
+    "bwb_S0-AUP-722",
+    "dunemessiahdunec00fran",
+    "dunesuividelemes0000herb"
+   ],
+   "ia_collection": [
+    "americana",
+    "binghamton-ol",
+    "cnusd-ol",
+    "dartmouthlibrary-ol",
+    "delawarecountydistrictlibrary",
+    "delawarecountydistrictlibrary-ol",
+    "denverpubliclibrary-ol",
+    "gwulibraries-ol",
+    "inlibrary",
+    "internetarchivebooks",
+    "library_of_atlantis",
+    "openlibrary-d-ol",
+    "printdisabled",
+    "rochester-ol",
+    "spokanepubliclibrary-ol",
+    "uni-ol",
+    "universityofcoloradoboulder-ol",
+    "worthingtonlibraries-ol"
+   ],
+   "key": "/works/OL893461W",
+   "language": [
+    "rus",
+    "dut",
+    "tur",
+    "vie",
+    "heb",
+    "ger",
+    "por",
+    "und",
+    "spa",
+    "pol",
+    "eng",
+    "fre"
+   ],
+   "lending_edition_s": "OL26706261M",
+   "lending_identifier_s": "dune20000herb",
+   "public_scan_b": false,
+   "series_key": [
+    "OL331367L"
+   ],
+   "series_name": [
+    "Dune"
+   ],
+   "series_position": [
+    "2"
+   ],
+   "title": "Dune Messiah"
+  },
+  {
+   "author_key": [
+    "OL79034A"
+   ],
+   "author_name": [
+    "Frank Herbert"
+   ],
+   "cover_edition_key": "OL24935059M",
+   "cover_height": 4650,
+   "cover_i": 6976407,
+   "cover_width": 2734,
+   "ebook_access": "borrowable",
+   "edition_count": 77,
+   "first_publish_year": 1976,
+   "has_fulltext": true,
+   "ia": [
+    "lesenfantsdedune0000herb",
+    "kinderenvanduin0000herb",
+    "kettersvanduin0000herb",
+    "lesenfantsdedune0000fran",
+    "lemessiededunesu0000unse",
+    "childrenofduneherb00herb",
+    "childrenofdune00herb_0",
+    "childrenofdun00herb",
+    "childrenofdune1976herb",
+    "childrenofdune00fran",
+    "childrenofdun00herb"
+   ],
+   "ia_collection": [
+    "California-State-Suggested-Reading",
+    "americana",
+    "books",
+    "cnusd-ol",
+    "delawarecountydistrictlibrary",
+    "inlibrary",
+    "internetarchivebooks",
+    "printdisabled"
+   ],
+   "key": "/works/OL893516W",
+   "language": [
+    "fre",
+    "spa",
+    "pol",
+    "por",
+    "ger",
+    "dut",
+    "eng",
+    "chi"
+   ],
+   "lending_edition_s": "OL39795325M",
+   "lending_identifier_s": "lesenfantsdedune0000herb",
+   "public_scan_b": false,
+   "series_key": [
+    "OL331367L"
+   ],
+   "series_name": [
+    "Dune"
+   ],
+   "series_position": [
+    "3"
+   ],
+   "title": "Children of Dune"
+  },
+  {
+   "author_key": [
+    "OL79034A"
+   ],
+   "author_name": [
+    "Frank Herbert"
+   ],
+   "cover_edition_key": "OL7525590M",
+   "cover_height": 500,
+   "cover_i": 284530,
+   "cover_width": 297,
+   "ebook_access": "borrowable",
+   "edition_count": 48,
+   "first_publish_year": 1984,
+   "has_fulltext": true,
+   "ia": [
+    "lecyclededune6le0000herb",
+    "derwustenplanet50000herb",
+    "lesheretiquesded0000herb",
+    "hereticsofdune0000herb_l6o0",
+    "hereticsofdune00fran",
+    "hereticsofdune00herb",
+    "hereticsofdunedu00fran"
+   ],
+   "ia_collection": [
+    "americana",
+    "delawarecountydistrictlibrary",
+    "inlibrary",
+    "internetarchivebooks",
+    "marygrovecollege",
+    "printdisabled"
+   ],
+   "key": "/works/OL893502W",
+   "language": [
+    "rus",
+    "tur",
+    "heb",
+    "ger",
+    "por",
+    "spa",
+    "pol",
+    "eng",
+    "fre"
+   ],
+   "lending_edition_s": "OL8890325M",
+   "lending_identifier_s": "lecyclededune6le0000herb",
+   "public_scan_b": false,
+   "series_key": [
+    "OL331367L"
+   ],
+   "series_name": [
+    "Dune"
+   ],
+   "series_position": [
+    "5"
+   ],
+   "title": "Heretics of Dune"
+  },
+  {
+   "author_key": [
+    "OL79034A"
+   ],
+   "author_name": [
+    "Frank Herbert"
+   ],
+   "cover_height": 512,
+   "cover_i": 6711531,
+   "cover_width": 306,
+   "ebook_access": "borrowable",
+   "edition_count": 47,
+   "first_publish_year": 1981,
+   "has_fulltext": true,
+   "ia": [
+    "godemperorofdune0000unse",
+    "lempereurdieuded0000herb_m7x3",
+    "lempereurdieuded0000herb",
+    "bogimperatordiun00herb",
+    "lempereurdieuded0000herb_h5k7",
+    "godemperorofdune0000herb",
+    "godemperorofdune00fran_0",
+    "godemperorofdune00herb",
+    "godemperorofdune00fran"
+   ],
+   "ia_collection": [
+    "americana",
+    "americanuniversity-ol",
+    "binghamton-ol",
+    "cnusd-ol",
+    "delawarecountydistrictlibrary",
+    "delawarecountydistrictlibrary-ol",
+    "denverpubliclibrary-ol",
+    "hamiltonpubliclibrary-ol",
+    "inlibrary",
+    "internetarchivebooks",
+    "library_of_atlantis",
+    "printdisabled",
+    "rochester-ol",
+    "spokanepubliclibrary-ol",
+    "unb-ol",
+    "uni-ol",
+    "wilsoncollege-ol",
+    "worthingtonlibraries-ol"
+   ],
+   "key": "/works/OL893515W",
+   "language": [
+    "ger",
+    "por",
+    "spa",
+    "pol",
+    "eng",
+    "fre"
+   ],
+   "lending_edition_s": "OL43919880M",
+   "lending_identifier_s": "godemperorofdune0000unse",
+   "public_scan_b": false,
+   "series_key": [
+    "OL331367L"
+   ],
+   "series_name": [
+    "Dune"
+   ],
+   "series_position": [
+    "4"
+   ],
+   "title": "God Emperor of Dune"
+  },
+  {
+   "author_key": [
+    "OL79034A"
+   ],
+   "author_name": [
+    "Frank Herbert"
+   ],
+   "cover_edition_key": "OL2855494M",
+   "cover_height": 202,
+   "cover_i": 5536140,
+   "cover_width": 128,
+   "ebook_access": "borrowable",
+   "edition_count": 43,
+   "first_publish_year": 1985,
+   "has_fulltext": true,
+   "ia": [
+    "lamaisondesmres0000fran",
+    "dunezyklus6dieor0000herb",
+    "lamaisondesmeres0000herb",
+    "derwustenplanet60000herb",
+    "chapterhousedune0000herb_e7j5",
+    "chapterhousedune00herb_0",
+    "chapterhousedune00herb",
+    "chapterhousedune0000herb"
+   ],
+   "ia_collection": [
+    "California-State-Suggested-Reading",
+    "americana",
+    "books",
+    "delawarecountydistrictlibrary",
+    "inlibrary",
+    "internetarchivebooks",
+    "printdisabled"
+   ],
+   "key": "/works/OL893508W",
+   "language": [
+    "fre",
+    "spa",
+    "pol",
+    "por",
+    "eng",
+    "ger",
+    "tur",
+    "heb"
+   ],
+   "lending_edition_s": "OL8890324M",
+   "lending_identifier_s": "lamaisondesmres0000fran",
+   "public_scan_b": false,
+   "series_key": [
+    "OL331367L"
+   ],
+   "series_name": [
+    "Dune"
+   ],
+   "series_position": [
+    "6"
+   ],
+   "title": "Chapterhouse Dune"
+  },
+  {
+   "author_key": [
+    "OL79034A"
+   ],
+   "author_name": [
+    "Frank Herbert"
+   ],
+   "cover_edition_key": "OL7878555M",
+   "cover_height": 500,
+   "cover_i": 379932,
+   "cover_width": 329,
+   "ebook_access": "borrowable",
+   "edition_count": 15,
+   "first_publish_year": 1969,
+   "has_fulltext": true,
+   "ia": [
+    "bwb_KU-774-280",
+    "bwb_KU-739-555",
+    "bwb_KT-400-846"
+   ],
+   "ia_collection": [
+    "inlibrary",
+    "internetarchivebooks",
+    "printdisabled"
+   ],
+   "key": "/works/OL893444W",
+   "language": [
+    "eng",
+    "spa"
+   ],
+   "lending_edition_s": "OL58640606M",
+   "lending_identifier_s": "bwb_KU-774-280",
+   "public_scan_b": false,
+   "title": "Dune, Dune Messiah, Children of Dune"
+  },
+  {
+   "author_key": [
+    "OL1194290A",
+    "OL36575A"
+   ],
+   "author_name": [
+    "Brian Herbert",
+    "Kevin J. Anderson"
+   ],
+   "cover_edition_key": "OL7830092M",
+   "cover_height": 475,
+   "cover_i": 372916,
+   "cover_width": 289,
+   "ebook_access": "printdisabled",
+   "edition_count": 10,
+   "first_publish_year": 2001,
+   "has_fulltext": true,
+   "ia": [
+    "househarkonnendu00bria"
+   ],
+   "ia_collection": [
+    "internetarchivebooks",
+    "printdisabled"
+   ],
+   "key": "/works/OL19618275W",
+   "language": [
+    "eng"
+   ],
+   "public_scan_b": false,
+   "subtitle": "House Harkonnen",
+   "title": "Dune"
+  },
+  {
+   "author_key": [
+    "OL36575A",
+    "OL1194290A"
+   ],
+   "author_name": [
+    "Kevin J. Anderson",
+    "Brian Herbert"
+   ],
+   "cover_edition_key": "OL8053558M",
+   "cover_height": 500,
+   "cover_i": 524596,
+   "cover_width": 329,
+   "ebook_access": "borrowable",
+   "edition_count": 12,
+   "first_publish_year": 1994,
+   "has_fulltext": true,
+   "ia": [
+    "pisecnicerviduny0000herb",
+    "isbn_0765351498",
+    "sandwormsofdune0000herb",
+    "sandwormsofdune00herb"
+   ],
+   "ia_collection": [
+    "americana",
+    "delawarecountydistrictlibrary",
+    "inlibrary",
+    "internetarchivebooks",
+    "printdisabled"
+   ],
+   "key": "/works/OL14961045W",
+   "language": [
+    "cze",
+    "eng"
+   ],
+   "lending_edition_s": "OL38569660M",
+   "lending_identifier_s": "pisecnicerviduny0000herb",
+   "public_scan_b": false,
+   "title": "Sandworms of Dune"
+  },
+  {
+   "author_key": [
+    "OL1861418A"
+   ],
+   "author_name": [
+    "Beatrice Sparks"
+   ],
+   "cover_edition_key": "OL24236991M",
+   "cover_height": 500,
+   "cover_i": 8749018,
+   "cover_width": 293,
+   "ebook_access": "borrowable",
+   "edition_count": 41,
+   "first_publish_year": 1971,
+   "has_fulltext": true,
+   "ia": [
+    "lherbebleue0000anon",
+    "lherbebleuejourn0000unse_u1g7",
+    "pregntalealici00barc",
+    "lherbebleuejourn0000fran",
+    "lherbebleuejourn0000unse",
+    "lherbebleuejourn0000unse_x5b0",
+    "goaskalice0000unse_a7g7",
+    "goaskalice00sparrich",
+    "goaskalice0000unse",
+    "goaskalice00alic",
+    "goaskalice00spar",
+    "isbn_0812415698",
+    "godmadecountry0000boot",
+    "goaskaliceareal00anon",
+    "goaskalice0000unse_p2i8",
+    "goaskalice0000spar",
+    "goaskalyce00spar",
+    "goaskalice00anon_0",
+    "isbn_9780689817854",
+    "goaskalice00newy",
+    "goaskalice00anon"
+   ],
+   "ia_collection": [
+    "americana",
+    "bannedbooks",
+    "barryuniversity-ol",
+    "belmont-ol",
+    "bpljordan-ol",
+    "cnusd-ol",
+    "cua-ol",
+    "delawarecountydistrictlibrary",
+    "denverpubliclibrary-ol",
+    "hamiltonpubliclibrary-ol",
+    "inlibrary",
+    "internetarchivebooks",
+    "ithacacollege-ol",
+    "kalamazoocollege-ol",
+    "library_of_atlantis",
+    "marymount-ol",
+    "miltonpubliclibrary-ol",
+    "openlibrary-d-ol",
+    "printdisabled",
+    "spokanepubliclibrary-ol",
+    "stmaryscountylibrary",
+    "tulsacc-ol",
+    "uhmauicollege-ol",
+    "unb-ol",
+    "uni-ol",
+    "universityofoklahoma-ol",
+    "uslprototype",
+    "worthingtonlibraries-ol"
+   ],
+   "key": "/works/OL264729W",
+   "language": [
+    "eng",
+    "spa",
+    "fre"
+   ],
+   "lending_edition_s": "OL8890530M",
+   "lending_identifier_s": "lherbebleue0000anon",
+   "public_scan_b": false,
+   "title": "Go Ask Alice"
+  },
+  {
+   "author_key": [
+    "OL1194290A",
+    "OL36575A",
+    "OL2865776A"
+   ],
+   "author_name": [
+    "Brian Herbert",
+    "Kevin J. Anderson",
+    "Scott Brick"
+   ],
+   "cover_edition_key": "OL26635541M",
+   "cover_i": 8316925,
+   "ebook_access": "printdisabled",
+   "edition_count": 8,
+   "first_publish_year": 2016,
+   "has_fulltext": true,
+   "ia": [
+    "navigatorsofdune0000herb"
+   ],
+   "ia_collection": [
+    "internetarchivebooks",
+    "printdisabled"
+   ],
+   "key": "/works/OL18149681W",
+   "language": [
+    "eng"
+   ],
+   "public_scan_b": false,
+   "title": "Navigators of Dune"
+  },
+  {
+   "author_key": [
+    "OL36575A",
+    "OL1194290A"
+   ],
+   "author_name": [
+    "Kevin J. Anderson",
+    "Brian Herbert"
+   ],
+   "cover_edition_key": "OL9696253M",
+   "cover_i": 205510,
+   "ebook_access": "printdisabled",
+   "edition_count": 9,
+   "first_publish_year": 2002,
+   "has_fulltext": true,
+   "ia": [
+    "isbn_0340823313",
+    "butlerianjihad0000herb"
+   ],
+   "ia_collection": [
+    "americana",
+    "internetarchivebooks",
+    "printdisabled"
+   ],
+   "key": "/works/OL14961038W",
+   "language": [
+    "eng"
+   ],
+   "public_scan_b": false,
+   "title": "The Butlerian Jihad"
+  },
+  {
+   "author_key": [
+    "OL36575A",
+    "OL1194290A"
+   ],
+   "author_name": [
+    "Kevin J. Anderson",
+    "Brian Herbert"
+   ],
+   "cover_edition_key": "OL8053557M",
+   "cover_height": 500,
+   "cover_i": 524595,
+   "cover_width": 329,
+   "ebook_access": "printdisabled",
+   "edition_count": 7,
+   "first_publish_year": 1992,
+   "has_fulltext": true,
+   "ia": [
+    "huntersofdune00bria",
+    "huntersofdune00bria_0"
+   ],
+   "ia_collection": [
+    "americana",
+    "cnusd-ol",
+    "delawarecountydistrictlibrary",
+    "delawarecountydistrictlibrary-ol",
+    "denverpubliclibrary-ol",
+    "hamiltonpubliclibrary-ol",
+    "internetarchivebooks",
+    "library_of_atlantis",
+    "miltonpubliclibrary-ol",
+    "printdisabled",
+    "rochester-ol",
+    "spokanepubliclibrary-ol",
+    "stmaryscountylibrary",
+    "universityofarizona-ol"
+   ],
+   "key": "/works/OL522172W",
+   "language": [
+    "eng"
+   ],
+   "public_scan_b": false,
+   "title": "Hunter's Moon & Other American Gothic Tales"
+  },
+  {
+   "author_key": [
+    "OL63285A"
+   ],
+   "author_name": [
+    "Simone de Beauvoir"
+   ],
+   "cover_edition_key": "OL9237228M",
+   "cover_height": 500,
+   "cover_i": 37132,
+   "cover_width": 332,
+   "ebook_access": "borrowable",
+   "edition_count": 72,
+   "first_publish_year": 1900,
+   "has_fulltext": true,
+   "ia": [
+    "bwb_W9-BBD-960",
+    "memoirsofdutiful0000simo",
+    "memoiresdunejeun0000simo",
+    "memoirsofdutiful0000simo_t7p5",
+    "isbn_9780140183313",
+    "memoirsofdutiful0000beau_a4w7",
+    "memoirsofdutiful0000beau",
+    "memoirsofdutiful00beau",
+    "mmoiresdunejeune0000simo",
+    "simonedebeauvoir0000unse_i7g8",
+    "memoiresdunejeun0000beau"
+   ],
+   "ia_collection": [
+    "americana",
+    "framingham-ol",
+    "gwulibraries-ol",
+    "hamiltonpubliclibrary-ol",
+    "inlibrary",
+    "internetarchivebooks",
+    "ithacacollege-ol",
+    "marygrovecollege",
+    "marymount-ol",
+    "openlibrary-d-ol",
+    "printdisabled",
+    "randolph-macon-college-ol",
+    "unb-ol",
+    "universityofcoloradoboulder-ol"
+   ],
+   "key": "/works/OL260382W",
+   "language": [
+    "rus",
+    "chi",
+    "ita",
+    "ger",
+    "spa",
+    "eng",
+    "fre"
+   ],
+   "lending_edition_s": "OL21585775M",
+   "lending_identifier_s": "bwb_W9-BBD-960",
+   "public_scan_b": false,
+   "title": "Mémoires d'une jeune fille rangée"
+  },
+  {
+   "author_key": [
+    "OL27695A"
+   ],
+   "author_name": [
+    "Agatha Christie"
+   ],
+   "cover_edition_key": "OL40281064M",
+   "cover_height": 554,
+   "cover_i": 12996556,
+   "cover_width": 362,
+   "ebook_access": "public",
+   "edition_count": 111,
+   "first_publish_year": 1932,
+   "has_fulltext": true,
+   "ia": [
+    "perilatendhouse0000chri_n8v7",
+    "perilatendhouse00agat",
+    "lamaisonduperil0000chri_y1e6",
+    "lamaisonduperil0000chri",
+    "dashausderdune0000chri",
+    "dashausderdunero0000chri",
+    "moordondervuurwe0000chri",
+    "agathachristiepe0000agat",
+    "agathachristie0000unse_a6f5",
+    "perilatendhouse0000chri_x7r2",
+    "perilatendhouse00chri",
+    "perilatendhouse00chri_0",
+    "lamaisonduperil0000agat",
+    "peligroinminente0000agat",
+    "perilatendhouse0000chri",
+    "isbn_006138934",
+    "lccn_0553340730",
+    "perilendhouse0000agat",
+    "isbn_9780007659562",
+    "perilatendhouse0000agat"
+   ],
+   "ia_collection": [
+    "americana",
+    "auctioncatalogs",
+    "christiesauctionhouse",
+    "delawarecountydistrictlibrary",
+    "inlibrary",
+    "internetarchivebooks",
+    "opensource",
+    "printdisabled"
+   ],
+   "key": "/works/OL472165W",
+   "language": [
+    "fre",
+    "vie",
+    "spa",
+    "ita",
+    "ger",
+    "dut",
+    "eng"
+   ],
+   "lending_edition_s": "OL32132714M",
+   "lending_identifier_s": "perilatendhouse0000chri_n8v7",
+   "public_scan_b": true,
+   "series_key": [
+    "OL337952L"
+   ],
+   "series_name": [
+    "Hercule Poirot"
+   ],
+   "series_position": [
+    "8"
+   ],
+   "title": "Peril at End House"
+  },
+  {
+   "author_key": [
+    "OL1194290A"
+   ],
+   "author_name": [
+    "Brian Herbert"
+   ],
+   "cover_edition_key": "OL3943902M",
+   "cover_height": 475,
+   "cover_i": 368228,
+   "cover_width": 315,
+   "ebook_access": "printdisabled",
+   "edition_count": 12,
+   "first_publish_year": 1999,
+   "has_fulltext": true,
+   "ia": [
+    "dunehouseatreide0000herb",
+    "dunehousecorrino0000herb",
+    "dune00herb_4",
+    "dune00herb_0"
+   ],
+   "ia_collection": [
+    "binghamton-ol",
+    "cnusd-ol",
+    "delawarecountydistrictlibrary-ol",
+    "denverpubliclibrary-ol",
+    "hamiltonpubliclibrary-ol",
+    "internetarchivebooks",
+    "ithacacollege-ol",
+    "printdisabled",
+    "riceuniversity-ol",
+    "rochester-ol",
+    "spokanepubliclibrary-ol",
+    "stmaryscountylibrary",
+    "toronto",
+    "unb-ol",
+    "uni-ol",
+    "universityofarizona-ol",
+    "universityofoklahoma-ol",
+    "worthingtonlibraries-ol",
+    "wrlc-ol"
+   ],
+   "key": "/works/OL5275519W",
+   "language": [
+    "eng"
+   ],
+   "public_scan_b": false,
+   "title": "Dune House Corrino"
+  },
+  {
+   "author_key": [
+    "OL23274A"
+   ],
+   "author_name": [
+    "Eloisa James"
+   ],
+   "cover_edition_key": "OL36315M",
+   "cover_height": 475,
+   "cover_i": 239803,
+   "cover_width": 333,
+   "ebook_access": "borrowable",
+   "edition_count": 12,
+   "first_publish_year": 1999,
+   "has_fulltext": true,
+   "ia": [
+    "ekstasederlieber0000jame",
+    "potentpleasures0000jame",
+    "potentpleasures0000jame_z7l5",
+    "potentpleasuresn00eloi",
+    "potentpleasures00jame_iyg"
+   ],
+   "ia_collection": [
+    "americana",
+    "delawarecountydistrictlibrary",
+    "inlibrary",
+    "internetarchivebooks",
+    "printdisabled"
+   ],
+   "key": "/works/OL17057W",
+   "language": [
+    "ger",
+    "eng",
+    "fre"
+   ],
+   "lending_edition_s": "OL12812263M",
+   "lending_identifier_s": "ekstasederlieber0000jame",
+   "public_scan_b": false,
+   "title": "Potent Pleasures"
+  },
+  {
+   "author_key": [
+    "OL40784A"
+   ],
+   "author_name": [
+    "Raymond E. Feist"
+   ],
+   "cover_height": 475,
+   "cover_i": 1005983,
+   "cover_width": 297,
+   "ebook_access": "printdisabled",
+   "edition_count": 23,
+   "first_publish_year": 1994,
+   "has_fulltext": true,
+   "ia": [
+    "shadowofdarkquee00feis",
+    "isbn_9780688124083"
+   ],
+   "ia_collection": [
+    "americana",
+    "delawarecountydistrictlibrary",
+    "internetarchivebooks",
+    "library_of_atlantis",
+    "printdisabled",
+    "spokanepubliclibrary-ol",
+    "unb-ol"
+   ],
+   "key": "/works/OL554692W",
+   "language": [
+    "tur",
+    "fre",
+    "dut",
+    "eng"
+   ],
+   "public_scan_b": false,
+   "title": "Shadow of a Dark Queen"
+  },
+  {
+   "author_key": [
+    "OL79034A",
+    "OL36575A",
+    "OL1194290A"
+   ],
+   "author_name": [
+    "Frank Herbert",
+    "Kevin J. Anderson",
+    "Brian Herbert"
+   ],
+   "cover_edition_key": "OL7850926M",
+   "cover_height": 475,
+   "cover_i": 374596,
+   "cover_width": 315,
+   "ebook_access": "printdisabled",
+   "edition_count": 5,
+   "first_publish_year": 2001,
+   "has_fulltext": true,
+   "ia": [
+    "housecorrinoprel00bria"
+   ],
+   "ia_collection": [
+    "internetarchivebooks",
+    "printdisabled"
+   ],
+   "key": "/works/OL8383295W",
+   "language": [
+    "eng"
+   ],
+   "public_scan_b": false,
+   "subtitle": "Dune",
+   "title": "House Corrino"
+  },
+  {
+   "author_key": [
+    "OL832531A"
+   ],
+   "author_name": [
+    "Abe Kōbō"
+   ],
+   "cover_edition_key": "OL13569550M",
+   "cover_i": 3285888,
+   "ebook_access": "borrowable",
+   "edition_count": 12,
+   "first_publish_year": 1962,
+   "has_fulltext": true,
+   "ia": [
+    "sunanoonna00abek",
+    "womanindunes00abek"
+   ],
+   "ia_collection": [
+    "americana",
+    "inlibrary",
+    "internetarchivebooks",
+    "printdisabled"
+   ],
+   "key": "/works/OL2644757W",
+   "language": [
+    "spa",
+    "eng",
+    "jpn",
+    "fre"
+   ],
+   "lending_edition_s": "OL13569550M",
+   "lending_identifier_s": "sunanoonna00abek",
+   "public_scan_b": false,
+   "title": "砂の女"
+  }
+ ]
+}

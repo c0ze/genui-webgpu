@@ -1,0 +1,17 @@
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights:   0%|          | 1/311 [00:00<00:39,  7.85it/s]Loading weights:  34%|███▍      | 105/311 [00:00<00:00, 549.44it/s]Loading weights:  53%|█████▎    | 166/311 [00:00<00:00, 570.81it/s]Loading weights:  73%|███████▎  | 227/311 [00:00<00:00, 523.26it/s]Loading weights:  91%|█████████ | 282/311 [00:00<00:00, 506.08it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 506.92it/s]
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]Writing model shards: 100%|██████████| 1/1 [00:11<00:00, 11.37s/it]Writing model shards: 100%|██████████| 1/1 [00:11<00:00, 11.37s/it]
+DEQUANT q4-1.7b 311 tensors
+Loading weights:   0%|          | 0/310 [00:00<?, ?it/s]Loading weights:   0%|          | 1/310 [00:00<02:00,  2.56it/s]Loading weights:  33%|███▎      | 102/310 [00:00<00:00, 268.94it/s]Loading weights:  51%|█████▏    | 159/310 [00:00<00:00, 290.44it/s]Loading weights:  66%|██████▌   | 205/310 [00:00<00:00, 309.59it/s]Loading weights:  80%|███████▉  | 247/310 [00:00<00:00, 315.13it/s]Loading weights:  92%|█████████▏| 286/310 [00:01<00:00, 333.42it/s]Loading weights: 100%|██████████| 310/310 [00:01<00:00, 282.61it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1356.13it/s]
+Fetching 21 files:   0%|          | 0/21 [00:00<?, ?it/s]Fetching 21 files: 100%|██████████| 21/21 [00:00<00:00, 1413.18it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1356.00it/s]
+DONE eval-q4-lora-1.7b.jsonl
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]Loading weights:  50%|████▉     | 155/311 [00:00<00:00, 1539.52it/s]Loading weights: 100%|██████████| 311/311 [00:00<00:00, 1566.81it/s]
+Writing model shards:   0%|          | 0/1 [00:00<?, ?it/s]Writing model shards: 100%|██████████| 1/1 [00:01<00:00,  1.00s/it]Writing model shards: 100%|██████████| 1/1 [00:01<00:00,  1.00s/it]
+DEQUANT q4-0.6b 311 tensors
+Loading weights:   0%|          | 0/310 [00:00<?, ?it/s]Loading weights:   0%|          | 1/310 [00:00<00:47,  6.50it/s]Loading weights:  61%|██████▏   | 190/310 [00:00<00:00, 912.42it/s]Loading weights: 100%|██████████| 310/310 [00:00<00:00, 883.65it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1380.55it/s]
+Fetching 21 files:   0%|          | 0/21 [00:00<?, ?it/s]Fetching 21 files: 100%|██████████| 21/21 [00:00<00:00, 1484.71it/s]
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1484.26it/s]
+DONE eval-q4-lora-0.6b.jsonl
+Q4DONE

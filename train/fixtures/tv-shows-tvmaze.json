@@ -1,0 +1,2371 @@
+[
+ {
+  "id": 250,
+  "url": "https://www.tvmaze.com/shows/250/kirby-buckets",
+  "name": "Kirby Buckets",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Comedy"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2014-10-20",
+  "ended": "2017-02-02",
+  "officialSite": "http://disneyxd.disney.com/kirby-buckets",
+  "schedule": {
+   "time": "07:00",
+   "days": [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday"
+   ]
+  },
+  "rating": {
+   "average": null
+  },
+  "weight": 85,
+  "network": {
+   "id": 25,
+   "name": "Disney XD",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": null
+  },
+  "webChannel": {
+   "id": 83,
+   "name": "DisneyNOW",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://disneynow.com/"
+  },
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 37394,
+   "thetvdb": 278449,
+   "imdb": "tt3544772"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4600.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4600.jpg"
+  },
+  "summary": "<p>The single-camera series that mixes live-action and animation stars Jacob Bertrand as the title character. <b>Kirby Buckets</b> introduces viewers to the vivid imagination of charismatic 13-year-old Kirby Buckets, who dreams of becoming a famous animator like his idol, Mac MacCallister. With his two best friends, Fish and Eli, by his side, Kirby navigates his eccentric town of Forest Hills where the trio usually find themselves trying to get out of a predicament before Kirby's sister, Dawn, and her best friend, Belinda, catch them. Along the way, Kirby is joined by his animated characters, each with their own vibrant personality that only he and viewers can see.</p>",
+  "updated": 1704795334,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/250"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/1051658",
+    "name": "Yep, Still Happening"
+   }
+  }
+ },
+ {
+  "id": 251,
+  "url": "https://www.tvmaze.com/shows/251/downton-abbey",
+  "name": "Downton Abbey",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Drama",
+   "Family",
+   "Romance"
+  ],
+  "status": "Ended",
+  "runtime": 60,
+  "averageRuntime": 71,
+  "premiered": "2010-09-26",
+  "ended": "2015-12-25",
+  "officialSite": null,
+  "schedule": {
+   "time": "21:00",
+   "days": [
+    "Sunday"
+   ]
+  },
+  "rating": {
+   "average": 8.7
+  },
+  "weight": 99,
+  "network": {
+   "id": 35,
+   "name": "ITV1",
+   "country": {
+    "name": "United Kingdom",
+    "code": "GB",
+    "timezone": "Europe/London"
+   },
+   "officialSite": "https://www.itv.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 26615,
+   "thetvdb": 193131,
+   "imdb": "tt1606375"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4601.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4601.jpg"
+  },
+  "summary": "<p>The Downton Abbey estate stands a splendid example of confidence and mettle, its family enduring for generations and its staff a well-oiled machine of propriety. But change is afoot at Downton--change far surpassing the new electric lights and telephone. A crisis of inheritance threatens to displace the resident Crawley family, in spite of the best efforts of the noble and compassionate Earl, Robert Crawley; his American heiress wife, Cora his comically implacable, opinionated mother, Violet and his beautiful, eldest daughter, Mary, intent on charting her own course. Reluctantly, the family is forced to welcome its heir apparent, the self-made and proudly modern Matthew Crawley himself none too happy about the new arrangements. As Matthew's bristly relationship with Mary begins to crackle with electricity, hope for the future of Downton's dynasty takes shape. But when petty jealousies and ambitions grow among the family and the staff, scheming and secrets--both delicious and dangerous--threaten to derail the scramble to preserve Downton Abbey. <i>Downton Abbey</i> offers a spot-on portrait of a vanishing way of life.</p>",
+  "updated": 1715084414,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/251"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/623237",
+    "name": "The Finale"
+   }
+  }
+ },
+ {
+  "id": 252,
+  "url": "https://www.tvmaze.com/shows/252/girl-meets-world",
+  "name": "Girl Meets World",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Drama",
+   "Comedy",
+   "Family"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2014-06-27",
+  "ended": "2017-01-20",
+  "officialSite": "http://disneychannel.disney.com/girl-meets-world",
+  "schedule": {
+   "time": "18:00",
+   "days": [
+    "Friday"
+   ]
+  },
+  "rating": {
+   "average": 7.7
+  },
+  "weight": 97,
+  "network": {
+   "id": 78,
+   "name": "Disney Channel",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://disneynow.com/all-shows/disney-channel"
+  },
+  "webChannel": {
+   "id": 83,
+   "name": "DisneyNOW",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://disneynow.com/"
+  },
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 33436,
+   "thetvdb": 267777,
+   "imdb": "tt2543796"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/316/792450.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/316/792450.jpg"
+  },
+  "summary": "<p><b>Girl Meets World</b> is based on ABC's hugely popular sitcom, Boy Meets World (1993). Set in New York City, the show tells the wonderfully funny heartfelt stories that Boy Meets World is renowned for - only this time from a tween girl's perspective - as the curious and bright 7th grader Riley Matthews and her quick-witted friend Maya Fox embark on an unforgettable middle school experience. But their plans for a carefree year will be adjusted slightly under the watchful eyes of Riley's parents - dad Cory, who's also a faculty member (and their new History teacher), and mom Topanga, who owns a trendy after school hangout that specializes in pudding.</p>",
+  "updated": 1704793836,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/252"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/1011244",
+    "name": "Girl Meets Goodbye"
+   }
+  }
+ },
+ {
+  "id": 253,
+  "url": "https://www.tvmaze.com/shows/253/hells-kitchen",
+  "name": "Hell's Kitchen",
+  "type": "Reality",
+  "language": "English",
+  "genres": [
+   "Food"
+  ],
+  "status": "Running",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "2005-05-30",
+  "ended": null,
+  "officialSite": "https://www.fox.com/hells-kitchen",
+  "schedule": {
+   "time": "20:00",
+   "days": [
+    "Thursday"
+   ]
+  },
+  "rating": {
+   "average": 6.8
+  },
+  "weight": 99,
+  "network": {
+   "id": 4,
+   "name": "FOX",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://www.fox.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 3828,
+   "thetvdb": 74897,
+   "imdb": "tt0437005"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/641/1603532.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/641/1603532.jpg"
+  },
+  "summary": "<p>In <b>Hell's Kitchen</b>, aspiring chefs are put through an intense culinary academy to prove they possess the right combination of ingredients to win a life-changing grand prize.</p>",
+  "updated": 1795859932,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/253"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/3794264",
+    "name": "Revolutionary Revenge"
+   },
+   "nextepisode": {
+    "href": "https://api.tvmaze.com/episodes/3794265",
+    "name": "A Shucking Good Time"
+   }
+  }
+ },
+ {
+  "id": 254,
+  "url": "https://www.tvmaze.com/shows/254/world-series-of-poker",
+  "name": "World Series of Poker",
+  "type": "Sports",
+  "language": "English",
+  "genres": [
+   "Sports"
+  ],
+  "status": "Running",
+  "runtime": null,
+  "averageRuntime": 82,
+  "premiered": "2006-08-22",
+  "ended": null,
+  "officialSite": null,
+  "schedule": {
+   "time": "",
+   "days": [
+    "Monday",
+    "Tuesday",
+    "Sunday"
+   ]
+  },
+  "rating": {
+   "average": 7.8
+  },
+  "weight": 80,
+  "network": null,
+  "webChannel": {
+   "id": 631,
+   "name": "PokerGO",
+   "country": null,
+   "officialSite": "https://www.pokergo.com/"
+  },
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 16764,
+   "thetvdb": 79028,
+   "imdb": "tt2733512"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4656.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4656.jpg"
+  },
+  "summary": "<p>The <b>World Series of Poker</b> is where the world's best poker players battle for the title.</p>",
+  "updated": 1785929583,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/254"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/3693238",
+    "name": "WSOP 2026 - $10,000 Main Event Day 8 Part 4"
+   }
+  }
+ },
+ {
+  "id": 255,
+  "url": "https://www.tvmaze.com/shows/255/anthony-bourdain-parts-unknown",
+  "name": "Anthony Bourdain: Parts Unknown",
+  "type": "Documentary",
+  "language": "English",
+  "genres": [
+   "Food",
+   "Travel"
+  ],
+  "status": "Ended",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "2013-04-14",
+  "ended": "2018-11-11",
+  "officialSite": "https://explorepartsunknown.com/",
+  "schedule": {
+   "time": "21:00",
+   "days": [
+    "Sunday"
+   ]
+  },
+  "rating": {
+   "average": 7.7
+  },
+  "weight": 88,
+  "network": {
+   "id": 40,
+   "name": "CNN",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": null
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 35416,
+   "thetvdb": 264108,
+   "imdb": "tt2845786"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4660.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4660.jpg"
+  },
+  "summary": "<p><b>Anthony Bourdain: Parts Unknown</b> follows chef and author Anthony Bourdain to extraordinary locations across the globe to celebrate diverse cultures exploring their food and dining rituals. Known for his curiosity, candor, and acerbic wit, Bourdain took viewers off the beaten path of tourist destinations – including some war-torn parts of the world – and met with a variety of local citizens to offer a window into their lifestyles, and occasionally communed with an internationally lauded chef on his journey. </p>",
+  "updated": 1704793509,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/255"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/1536319",
+    "name": "Lower East Side"
+   }
+  }
+ },
+ {
+  "id": 256,
+  "url": "https://www.tvmaze.com/shows/256/comic-book-men",
+  "name": "Comic Book Men",
+  "type": "Reality",
+  "language": "English",
+  "genres": [
+   "Comedy"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2012-02-12",
+  "ended": "2018-04-08",
+  "officialSite": "http://www.amc.com/shows/comic-book-men",
+  "schedule": {
+   "time": "00:00",
+   "days": [
+    "Sunday"
+   ]
+  },
+  "rating": {
+   "average": 7.4
+  },
+  "weight": 94,
+  "network": {
+   "id": 20,
+   "name": "AMC",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": null
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 30604,
+   "thetvdb": 254990,
+   "imdb": "tt2174367"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4661.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4661.jpg"
+  },
+  "summary": "<p>AMC's popular unscripted series <b>Comic Book Men</b> takes another dive into world of geekdom by following the antics in and around master fanboy Kevin Smith's New Jersey comic shop, Jay and Silent Bob's Secret Stash. Leading the team behind the shop's counter are Walt, Bryan, Michael and Ming, who geek out over mind-blowing pop culture artifacts and the legends behind them. Whether it's buying and selling memorabilia or embarking on wild adventures away from the store, the Stash cast shares all the juicy details with Kevin during their hilarious podcast, which is woven in throughout the series.</p>",
+  "updated": 1704793662,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/256"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/1437175",
+    "name": "Pop Goes the Stash"
+   }
+  }
+ },
+ {
+  "id": 257,
+  "url": "https://www.tvmaze.com/shows/257/key-peele",
+  "name": "Key & Peele",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Comedy"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2012-01-31",
+  "ended": "2015-09-09",
+  "officialSite": "http://www.cc.com/shows/key-and-peele",
+  "schedule": {
+   "time": "22:00",
+   "days": [
+    "Wednesday"
+   ]
+  },
+  "rating": {
+   "average": 7.7
+  },
+  "weight": 95,
+  "network": {
+   "id": 23,
+   "name": "Comedy Central",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://www.cc.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 30543,
+   "thetvdb": 255325,
+   "imdb": "tt1981558"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4662.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4662.jpg"
+  },
+  "summary": "<p>Keegan-Michael Key and Jordan Peele are the stars of <b>Key &amp; Peele</b>, a show that examines life in a distinctively provocative and irreverent way. Whether it's anger-translating the president, spoofing Nazis or ordering up some soul food, Key &amp; Peele showcases the guys' camaraderie and unique point of view, born from their experiences growing up biracial in a not-quite-post-racial world.</p>",
+  "updated": 1789486801,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/257"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/216653",
+    "name": "The End"
+   }
+  }
+ },
+ {
+  "id": 258,
+  "url": "https://www.tvmaze.com/shows/258/glue",
+  "name": "Glue",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Drama"
+  ],
+  "status": "Ended",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "2014-09-15",
+  "ended": "2014-11-03",
+  "officialSite": "http://www.channel4.com/programmes/glue",
+  "schedule": {
+   "time": "22:00",
+   "days": [
+    "Monday"
+   ]
+  },
+  "rating": {
+   "average": 7.7
+  },
+  "weight": 87,
+  "network": {
+   "id": 41,
+   "name": "E4",
+   "country": {
+    "name": "United Kingdom",
+    "code": "GB",
+    "timezone": "Europe/London"
+   },
+   "officialSite": null
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 44288,
+   "thetvdb": 284409,
+   "imdb": "tt3868832"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/118/295401.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/118/295401.jpg"
+  },
+  "summary": "<p>Bafta-winning writer Jack Thorne's compelling eight-part drama series about murder and secrets set in the English countryside.</p>",
+  "updated": 1704793800,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/258"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/21479",
+    "name": "Eli/James"
+   }
+  }
+ },
+ {
+  "id": 259,
+  "url": "https://www.tvmaze.com/shows/259/southern-justice",
+  "name": "Southern Justice",
+  "type": "Reality",
+  "language": "English",
+  "genres": [
+   "Crime"
+  ],
+  "status": "Ended",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "2014-04-15",
+  "ended": "2017-07-12",
+  "officialSite": "http://channel.nationalgeographic.com/southern-justice/",
+  "schedule": {
+   "time": "21:00",
+   "days": [
+    "Wednesday"
+   ]
+  },
+  "rating": {
+   "average": null
+  },
+  "weight": 83,
+  "network": {
+   "id": 42,
+   "name": "National Geographic",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://www.nationalgeographic.com/tv/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 41957,
+   "thetvdb": 281164,
+   "imdb": "tt3823972"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/304/760085.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/304/760085.jpg"
+  },
+  "summary": "<p>Follow the Sheriff Deputies of Sullivan County, TN and Ashe County, NC as they work to keep the peace in the Blue Ridge Mountains on <b>Southern Justice</b>. Get an unprecedented look into crime in Appalachia, where guns, drugs and alcohol challenge lawmen 24/7.</p>",
+  "updated": 1704795361,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/259"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/1242334",
+    "name": "Wanted Women"
+   }
+  }
+ },
+ {
+  "id": 260,
+  "url": "https://www.tvmaze.com/shows/260/tosh0",
+  "name": "Tosh.0",
+  "type": "Variety",
+  "language": "English",
+  "genres": [
+   "Comedy"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2009-06-04",
+  "ended": "2020-11-24",
+  "officialSite": "http://tosh.cc.com/",
+  "schedule": {
+   "time": "22:00",
+   "days": [
+    "Tuesday"
+   ]
+  },
+  "rating": {
+   "average": 6.2
+  },
+  "weight": 95,
+  "network": {
+   "id": 23,
+   "name": "Comedy Central",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://www.cc.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 22690,
+   "thetvdb": 97731,
+   "imdb": "tt1430587"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/304/760414.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/304/760414.jpg"
+  },
+  "summary": "<p><b>Tosh.0</b> is a weekly topical series that delves into all aspects of the Internet, featuring razor sharp humor and biting commentary from comedian Daniel Tosh. From the absolutely absurd to the incredibly ingenious, the series features viral clips, sketches, and \"Web Redemptions\" which give subjects of infamous viral videos a second chance to redeem themselves from the embarrassment with which they've become synonymous. Now in its third hit season, Tosh.0 continues to be cable TV's most trusted source for exhibitionist weirdos, injurious idiots and all things Web.</p>",
+  "updated": 1723978456,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/260"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/1971187",
+    "name": "The Masked CeWEBrity Singer"
+   }
+  }
+ },
+ {
+  "id": 261,
+  "url": "https://www.tvmaze.com/shows/261/the-soup",
+  "name": "The Soup",
+  "type": "Variety",
+  "language": "English",
+  "genres": [
+   "Comedy"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2004-07-30",
+  "ended": "2020-10-14",
+  "officialSite": "https://www.eonline.com/shows/the_soup",
+  "schedule": {
+   "time": "23:00",
+   "days": [
+    "Wednesday"
+   ]
+  },
+  "rating": {
+   "average": 4.5
+  },
+  "weight": 88,
+  "network": {
+   "id": 43,
+   "name": "E!",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": null
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 6207,
+   "thetvdb": 82483,
+   "imdb": "tt0421460"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/235/587894.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/235/587894.jpg"
+  },
+  "summary": "<p><b>The Soup</b> reigns in the week's wildest and most memorable moments in the world of television with hilarious commentary, outrageous clips and surprise celebrity guests.</p>",
+  "updated": 1753919139,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/261"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/1944562",
+    "name": "Episode 18"
+   }
+  }
+ },
+ {
+  "id": 262,
+  "url": "https://www.tvmaze.com/shows/262/the-driver",
+  "name": "The Driver",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Drama",
+   "Crime"
+  ],
+  "status": "Ended",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "2014-09-23",
+  "ended": "2014-10-07",
+  "officialSite": "http://www.bbc.co.uk/programmes/b04jtk4m",
+  "schedule": {
+   "time": "21:00",
+   "days": [
+    "Tuesday"
+   ]
+  },
+  "rating": {
+   "average": 7.2
+  },
+  "weight": 89,
+  "network": {
+   "id": 12,
+   "name": "BBC One",
+   "country": {
+    "name": "United Kingdom",
+    "code": "GB",
+    "timezone": "Europe/London"
+   },
+   "officialSite": "https://www.bbc.co.uk/bbcone"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 44818,
+   "thetvdb": 285998,
+   "imdb": "tt3956604"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4681.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4681.jpg"
+  },
+  "summary": "<p>Vince McKee's life is turned upside down when he agrees to be the driver for a criminal gang.</p>",
+  "updated": 1744296334,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/262"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/22149",
+    "name": "Episode 3"
+   }
+  }
+ },
+ {
+  "id": 263,
+  "url": "https://www.tvmaze.com/shows/263/last-week-tonight-with-john-oliver",
+  "name": "Last Week Tonight with John Oliver",
+  "type": "Talk Show",
+  "language": "English",
+  "genres": [
+   "Comedy"
+  ],
+  "status": "Running",
+  "runtime": 30,
+  "averageRuntime": 31,
+  "premiered": "2014-04-27",
+  "ended": null,
+  "officialSite": "http://www.hbo.com/last-week-tonight-with-john-oliver",
+  "schedule": {
+   "time": "23:00",
+   "days": [
+    "Sunday"
+   ]
+  },
+  "rating": {
+   "average": 7.8
+  },
+  "weight": 100,
+  "network": {
+   "id": 8,
+   "name": "HBO",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://www.hbo.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 40882,
+   "thetvdb": 278518,
+   "imdb": "tt3530232"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/615/1537812.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/615/1537812.jpg"
+  },
+  "summary": "<p>On <b>Last Week Tonight with John Oliver</b>, John Oliver presents a satirical look at the week in news, politics and current events.</p>",
+  "updated": 1795899720,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/263"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/3804575",
+    "name": "Alligator Alcatraz"
+   }
+  }
+ },
+ {
+  "id": 265,
+  "url": "https://www.tvmaze.com/shows/265/the-late-show-with-david-letterman",
+  "name": "The Late Show with David Letterman",
+  "type": "Talk Show",
+  "language": "English",
+  "genres": [
+   "Comedy"
+  ],
+  "status": "Ended",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "1993-08-30",
+  "ended": "2015-05-20",
+  "officialSite": null,
+  "schedule": {
+   "time": "23:35",
+   "days": [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday"
+   ]
+  },
+  "rating": {
+   "average": 7.5
+  },
+  "weight": 94,
+  "network": {
+   "id": 2,
+   "name": "CBS",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://www.cbs.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 4198,
+   "thetvdb": 75088,
+   "imdb": "tt0106053"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4702.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4702.jpg"
+  },
+  "summary": "<p>A mix of comedy and talk show, including alot of celebrity guests and musical performances.</p>",
+  "updated": 1766515537,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/265"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/157227",
+    "name": "The final episode of \"Late Show with David Letterman\""
+   }
+  }
+ },
+ {
+  "id": 266,
+  "url": "https://www.tvmaze.com/shows/266/mount-pleasant",
+  "name": "Mount Pleasant",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Drama",
+   "Comedy"
+  ],
+  "status": "Ended",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "2011-08-24",
+  "ended": "2017-06-30",
+  "officialSite": "https://www.sky.com/watch/channel/sky-1/mount-pleasant",
+  "schedule": {
+   "time": "21:00",
+   "days": [
+    "Tuesday"
+   ]
+  },
+  "rating": {
+   "average": null
+  },
+  "weight": 93,
+  "network": {
+   "id": 63,
+   "name": "Sky Showcase",
+   "country": {
+    "name": "United Kingdom",
+    "code": "GB",
+    "timezone": "Europe/London"
+   },
+   "officialSite": null
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 29115,
+   "thetvdb": 250049,
+   "imdb": "tt1866609"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4706.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4706.jpg"
+  },
+  "summary": "<p>A who's who of British talent, from Sally Lindsay to the legendary Bobby Ball, take up residence in a homegrown comedy drama that's honest, relatable and big on laughs.</p>",
+  "updated": 1751431845,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/266"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/1220619",
+    "name": "Finale Special"
+   }
+  }
+ },
+ {
+  "id": 267,
+  "url": "https://www.tvmaze.com/shows/267/lovesick",
+  "name": "Lovesick",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Comedy",
+   "Romance"
+  ],
+  "status": "Ended",
+  "runtime": null,
+  "averageRuntime": 30,
+  "premiered": "2014-10-02",
+  "ended": "2018-01-01",
+  "officialSite": "https://www.netflix.com/title/80041601",
+  "schedule": {
+   "time": "",
+   "days": []
+  },
+  "rating": {
+   "average": 7.3
+  },
+  "weight": 94,
+  "network": null,
+  "webChannel": {
+   "id": 1,
+   "name": "Netflix",
+   "country": null,
+   "officialSite": "https://www.netflix.com/"
+  },
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 44377,
+   "thetvdb": 286126,
+   "imdb": "tt4051832"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/143/359769.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/143/359769.jpg"
+  },
+  "summary": "<p>An infectious comedy series following the disastrous exploits of 20-something romantic Dylan, who plans to use his STI diagnosis as a positive journey of self discovery.</p>",
+  "updated": 1724845308,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/267"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/1370826",
+    "name": "Evie (Part 2)"
+   }
+  }
+ },
+ {
+  "id": 268,
+  "url": "https://www.tvmaze.com/shows/268/package-deal",
+  "name": "Package Deal",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Comedy"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2013-06-18",
+  "ended": "2014-12-21",
+  "officialSite": "https://web.archive.org/web/20140623105741/http://packagedeal.citytv.com/",
+  "schedule": {
+   "time": "20:30",
+   "days": [
+    "Friday"
+   ]
+  },
+  "rating": {
+   "average": 6.2
+  },
+  "weight": 88,
+  "network": {
+   "id": 151,
+   "name": "Citytv",
+   "country": {
+    "name": "Canada",
+    "code": "CA",
+    "timezone": "America/Toronto"
+   },
+   "officialSite": "http://www.citytv.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 36420,
+   "thetvdb": 268795,
+   "imdb": "tt2559390"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4708.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4708.jpg"
+  },
+  "summary": "<p>When Kim starts dating Danny he seems too good to be true – a successful lawyer, charming, and single. Then, she discovers he's already committed – to his two older brothers, Sheldon and Ryan Will Danny ever grow up and be his own man? Or will Kim have to accept that his brothers are part of a \"package deal\"?</p>",
+  "updated": 1704795337,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/268"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/38920",
+    "name": "The Break Up, Part 2"
+   }
+  }
+ },
+ {
+  "id": 269,
+  "url": "https://www.tvmaze.com/shows/269/peaky-blinders",
+  "name": "Peaky Blinders",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Drama",
+   "Crime",
+   "History"
+  ],
+  "status": "Running",
+  "runtime": null,
+  "averageRuntime": 61,
+  "premiered": "2013-09-12",
+  "ended": null,
+  "officialSite": "http://www.bbc.co.uk/programmes/b045fz8r",
+  "schedule": {
+   "time": "21:00",
+   "days": [
+    "Sunday"
+   ]
+  },
+  "rating": {
+   "average": 8.5
+  },
+  "weight": 100,
+  "network": {
+   "id": 12,
+   "name": "BBC One",
+   "country": {
+    "name": "United Kingdom",
+    "code": "GB",
+    "timezone": "Europe/London"
+   },
+   "officialSite": "https://www.bbc.co.uk/bbcone"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 37240,
+   "thetvdb": 270915,
+   "imdb": "tt2442560"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/48/122213.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/48/122213.jpg"
+  },
+  "summary": "<p>An epic gangster drama set in the lawless streets of 1920s Birmingham.</p>",
+  "updated": 1778696206,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/269"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/3476341",
+    "name": "Peaky Blinders: The Immortal Man"
+   }
+  }
+ },
+ {
+  "id": 270,
+  "url": "https://www.tvmaze.com/shows/270/the-league",
+  "name": "The League",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Comedy",
+   "Sports"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2009-10-29",
+  "ended": "2015-12-09",
+  "officialSite": null,
+  "schedule": {
+   "time": "22:00",
+   "days": [
+    "Wednesday"
+   ]
+  },
+  "rating": {
+   "average": 7.6
+  },
+  "weight": 98,
+  "network": {
+   "id": 47,
+   "name": "FXX",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": null
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 24173,
+   "thetvdb": 114701,
+   "imdb": "tt1480684"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4720.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4720.jpg"
+  },
+  "summary": "<p><b>The League</b> follows Kevin, a happily married father and commissioner of the fantasy football league; Jenny, Kevin's wife and his better half - especially when it comes to fantasy football; Pete, the perennial league champ who is struggling to become an adult; Taco, Kevin's little brother, a part-time musician and full-time stoner with little interest in fantasy other than hanging with his buddies; Ruxin, who believes he is the smartest of the group but can't figure out how exactly the other guys are screwing him over; and Andre, the punching bag of the group since their high school days - a fact that hasn't changed despite the fact he is now a successful plastic surgeon.</p>",
+  "updated": 1704793992,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/270"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/203270",
+    "name": "The Great Night of Shiva"
+   }
+  }
+ },
+ {
+  "id": 271,
+  "url": "https://www.tvmaze.com/shows/271/saving-hope",
+  "name": "Saving Hope",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Drama",
+   "Fantasy",
+   "Medical"
+  ],
+  "status": "Ended",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "2012-06-07",
+  "ended": "2017-08-03",
+  "officialSite": "http://www.ctv.ca/SavingHope.aspx",
+  "schedule": {
+   "time": "21:00",
+   "days": [
+    "Thursday"
+   ]
+  },
+  "rating": {
+   "average": 7.7
+  },
+  "weight": 96,
+  "network": {
+   "id": 48,
+   "name": "CTV",
+   "country": {
+    "name": "Canada",
+    "code": "CA",
+    "timezone": "America/Toronto"
+   },
+   "officialSite": "https://www.ctv.ca/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 30617,
+   "thetvdb": 256111,
+   "imdb": "tt1954804"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/91/229823.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/91/229823.jpg"
+  },
+  "summary": "<p>When Hope Zion Hospital's Chief of Surgery, Charlie Harris ends up in a coma, he finds himself wandering the halls in spirit form. Stuck between worlds, he watches as his fiancée and the staff of the hospital fight to keep patients - and hope - alive.</p>",
+  "updated": 1783274402,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/271"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/1245525",
+    "name": "Hope Never Dies"
+   }
+  }
+ },
+ {
+  "id": 272,
+  "url": "https://www.tvmaze.com/shows/272/talking-dead",
+  "name": "Talking Dead",
+  "type": "Talk Show",
+  "language": "English",
+  "genres": [],
+  "status": "To Be Determined",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "2011-10-17",
+  "ended": null,
+  "officialSite": "https://www.amc.com/twdu/talking-dead/",
+  "schedule": {
+   "time": "23:00",
+   "days": []
+  },
+  "rating": {
+   "average": 6.3
+  },
+  "weight": 93,
+  "network": {
+   "id": 20,
+   "name": "AMC",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": null
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 29695,
+   "thetvdb": 252861,
+   "imdb": "tt2089467"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/357/893939.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/357/893939.jpg"
+  },
+  "summary": "<p>A live after show about <i>Fear/The Walking Dead</i>, hosted by Chris Hardwick. <b>Talking Dead</b> features Hardwick spending time with fans, actors, producers and TV enthusiasts, recapping the most recent <i>Fear/The Walking Dead</i> episodes and taking questions and comments from viewers.</p>",
+  "updated": 1769876384,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/272"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/2430684",
+    "name": "Rest in Peace"
+   }
+  }
+ },
+ {
+  "id": 273,
+  "url": "https://www.tvmaze.com/shows/273/black-dynamite",
+  "name": "Black Dynamite",
+  "type": "Animation",
+  "language": "English",
+  "genres": [
+   "Comedy",
+   "Action"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 32,
+  "premiered": "2012-07-15",
+  "ended": "2015-01-10",
+  "officialSite": "http://www.adultswim.com/videos/black-dynamite/",
+  "schedule": {
+   "time": "22:30",
+   "days": [
+    "Saturday"
+   ]
+  },
+  "rating": {
+   "average": 8
+  },
+  "weight": 95,
+  "network": {
+   "id": 10,
+   "name": "Adult Swim",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://www.adultswim.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 30112,
+   "thetvdb": 250821,
+   "imdb": "tt1608383"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4742.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4742.jpg"
+  },
+  "summary": "<p>Dynamite is a 1970s renaissance man with a kung-fu grip. A lover and a fighter who is not afraid to leap before he looks. His sidekick extraordinaire is Bullhorn, the brains and cunning that complements Black Dynamite's hard-hittin', bone-crushin' style. Providing comic relief on the mean streets is Cream Corn and classing up the place is the gorgeous Honey Bee.</p>",
+  "updated": 1704793277,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/273"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/80888",
+    "name": "The Wizard of Watts or Oz Ain't Got S&@; on the Wiz"
+   }
+  }
+ },
+ {
+  "id": 274,
+  "url": "https://www.tvmaze.com/shows/274/bad-education",
+  "name": "Bad Education",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Comedy"
+  ],
+  "status": "Ended",
+  "runtime": null,
+  "averageRuntime": 30,
+  "premiered": "2012-08-14",
+  "ended": "2024-01-14",
+  "officialSite": "http://www.bbc.co.uk/programmes/p01djw5m",
+  "schedule": {
+   "time": "",
+   "days": []
+  },
+  "rating": {
+   "average": 6.6
+  },
+  "weight": 96,
+  "network": null,
+  "webChannel": {
+   "id": 26,
+   "name": "BBC iPlayer",
+   "country": {
+    "name": "United Kingdom",
+    "code": "GB",
+    "timezone": "Europe/London"
+   },
+   "officialSite": "https://www.bbc.co.uk/iplayer"
+  },
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 32413,
+   "thetvdb": 261277,
+   "imdb": "tt2337840"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/618/1547173.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/618/1547173.jpg"
+  },
+  "summary": "<p>Comedy series about a teacher who is a bigger kid than the kids he teaches.</p>",
+  "updated": 1774186621,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/274"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/2739618",
+    "name": "Camping"
+   }
+  }
+ },
+ {
+  "id": 275,
+  "url": "https://www.tvmaze.com/shows/275/ali-g-rezurection",
+  "name": "Ali G: Rezurection",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Comedy"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2014-02-26",
+  "ended": "2014-10-29",
+  "officialSite": null,
+  "schedule": {
+   "time": "22:30",
+   "days": [
+    "Wednesday"
+   ]
+  },
+  "rating": {
+   "average": 6
+  },
+  "weight": 90,
+  "network": {
+   "id": 47,
+   "name": "FXX",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": null
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 38701,
+   "thetvdb": 278596,
+   "imdb": null
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/60/152357.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/60/152357.jpg"
+  },
+  "summary": "<p><b>Ali G: Rezurection</b> includes every episode of Da Ali G Show with new, original introductions by star, creator/writer Sacha Baron Cohen, along with the BAFTA(R) Award-winning English episodes of Da Ali G Show which have never aired on American television and The Best of Ali G.</p>",
+  "updated": 1648061772,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/275"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/28383",
+    "name": "History"
+   }
+  }
+ },
+ {
+  "id": 276,
+  "url": "https://www.tvmaze.com/shows/276/new-tricks",
+  "name": "New Tricks",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Drama",
+   "Comedy",
+   "Crime"
+  ],
+  "status": "Ended",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "2004-04-01",
+  "ended": "2015-10-06",
+  "officialSite": "http://www.bbc.co.uk/programmes/b006t0qx",
+  "schedule": {
+   "time": "21:00",
+   "days": [
+    "Tuesday"
+   ]
+  },
+  "rating": {
+   "average": 7.8
+  },
+  "weight": 97,
+  "network": {
+   "id": 12,
+   "name": "BBC One",
+   "country": {
+    "name": "United Kingdom",
+    "code": "GB",
+    "timezone": "Europe/London"
+   },
+   "officialSite": "https://www.bbc.co.uk/bbcone"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 4652,
+   "thetvdb": 78823,
+   "imdb": "tt0362357"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/48/121589.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/48/121589.jpg"
+  },
+  "summary": "<p>Drama about a police unit, made up of retired detectives and a long-suffering boss, looking at unsolved crimes.</p>",
+  "updated": 1762175759,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/276"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/309214",
+    "name": "The Crazy Gang"
+   }
+  }
+ },
+ {
+  "id": 277,
+  "url": "https://www.tvmaze.com/shows/277/brickleberry",
+  "name": "Brickleberry",
+  "type": "Animation",
+  "language": "English",
+  "genres": [
+   "Comedy"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2012-09-25",
+  "ended": "2015-04-14",
+  "officialSite": "http://www.cc.com/shows/brickleberry",
+  "schedule": {
+   "time": "22:30",
+   "days": [
+    "Tuesday"
+   ]
+  },
+  "rating": {
+   "average": 7.7
+  },
+  "weight": 95,
+  "network": {
+   "id": 23,
+   "name": "Comedy Central",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://www.cc.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 31996,
+   "thetvdb": 259569,
+   "imdb": "tt2022713"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4787.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4787.jpg"
+  },
+  "summary": "<p><b>Brickleberry</b> follows the hapless rangers at Brickleberry National Park as they do their worst to keep the park open. Having been through everything from \"Steve's\" invention of Squabbits to the birth of the anti-Christ, the rangers are back and ready for anything.</p>",
+  "updated": 1704793678,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/277"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/151670",
+    "name": "Global Warning"
+   }
+  }
+ },
+ {
+  "id": 278,
+  "url": "https://www.tvmaze.com/shows/278/face-off",
+  "name": "Face Off",
+  "type": "Reality",
+  "language": "English",
+  "genres": [],
+  "status": "Ended",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "2011-01-26",
+  "ended": "2018-08-07",
+  "officialSite": "http://www.syfy.com/faceoff",
+  "schedule": {
+   "time": "21:00",
+   "days": [
+    "Tuesday"
+   ]
+  },
+  "rating": {
+   "average": 8.1
+  },
+  "weight": 94,
+  "network": {
+   "id": 16,
+   "name": "Syfy",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": null
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 27213,
+   "thetvdb": 214831,
+   "imdb": "tt1663641"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4794.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4794.jpg"
+  },
+  "summary": "<p><b>Face Off</b> is a competition/elimination series exploring the world of special-effects make-up artists and the unlimited imagination that allows them to create amazing works of living art. Each week the artists are tasked with using their considerable talent to create original movie-worthy characters such as aliens, human-animal hybrids, horror villains, cyborgs and others. Challenges incorporate a wide range of skill sets including design, sculpting, molding and application. It all builds to incredible reveals of the competitors' finished work and the drama of one artist being sent home by the expert panel of judges.</p>",
+  "updated": 1720302952,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/278"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/1495114",
+    "name": "Through the Looking Glass, Part 2"
+   }
+  }
+ },
+ {
+  "id": 279,
+  "url": "https://www.tvmaze.com/shows/279/real-time-with-bill-maher",
+  "name": "Real Time with Bill Maher",
+  "type": "Talk Show",
+  "language": "English",
+  "genres": [],
+  "status": "Running",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "2003-02-21",
+  "ended": null,
+  "officialSite": "https://www.hbo.com/real-time-with-bill-maher",
+  "schedule": {
+   "time": "22:00",
+   "days": [
+    "Friday"
+   ]
+  },
+  "rating": {
+   "average": 5.1
+  },
+  "weight": 99,
+  "network": {
+   "id": 8,
+   "name": "HBO",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://www.hbo.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 4950,
+   "thetvdb": 72231,
+   "imdb": "tt0350448"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/613/1534435.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/613/1534435.jpg"
+  },
+  "summary": "<p><b>Real Time with Bill Maher</b> includes an opening monologue, roundtable discussions with panelists, and interviews with in-studio and satellite guests. Politico hailed Maher as \"a pugnacious debater and a healthy corrective to the claptrap of cable news\", while Variety noted, \"There may not be a more eclectic guest list on all of television\".</p>",
+  "updated": 1795283136,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/279"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/3824773",
+    "name": "Oz Pearlman, Jacob Soboroff, Bobby Pulido"
+   },
+   "nextepisode": {
+    "href": "https://api.tvmaze.com/episodes/3826621",
+    "name": "TBA"
+   }
+  }
+ },
+ {
+  "id": 280,
+  "url": "https://www.tvmaze.com/shows/280/franklin-bash",
+  "name": "Franklin & Bash",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Drama",
+   "Comedy",
+   "Legal"
+  ],
+  "status": "Ended",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "2011-06-01",
+  "ended": "2014-10-22",
+  "officialSite": null,
+  "schedule": {
+   "time": "22:00",
+   "days": [
+    "Wednesday"
+   ]
+  },
+  "rating": {
+   "average": 7.2
+  },
+  "weight": 94,
+  "network": {
+   "id": 14,
+   "name": "TNT",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://www.tntdrama.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 25844,
+   "thetvdb": 164041,
+   "imdb": "tt1600199"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4800.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4800.jpg"
+  },
+  "summary": "<p>Two young, fly-by-the-seat-of-their-pants street lawyers cause a seismic culture clash when they join a legendary, button-down law firm.</p>",
+  "updated": 1713650532,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/280"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/28973",
+    "name": "Red or Black"
+   }
+  }
+ },
+ {
+  "id": 281,
+  "url": "https://www.tvmaze.com/shows/281/mock-the-week",
+  "name": "Mock the Week",
+  "type": "Panel Show",
+  "language": "English",
+  "genres": [
+   "Comedy"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2005-06-05",
+  "ended": "2022-11-04",
+  "officialSite": "http://www.bbc.co.uk/programmes/b006t6vf",
+  "schedule": {
+   "time": "22:00",
+   "days": [
+    "Friday"
+   ]
+  },
+  "rating": {
+   "average": 7.7
+  },
+  "weight": 94,
+  "network": {
+   "id": 37,
+   "name": "BBC Two",
+   "country": {
+    "name": "United Kingdom",
+    "code": "GB",
+    "timezone": "Europe/London"
+   },
+   "officialSite": "https://www.bbc.co.uk/bbctwo"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 7081,
+   "thetvdb": 79761,
+   "imdb": "tt0463827"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/61/154228.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/61/154228.jpg"
+  },
+  "summary": "<p>Comedy show combining the best elements of panel show, stand-up and improvised games with two teams of comedians taking a satirical swipe at the news and world events.</p>",
+  "updated": 1779283197,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/281"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/2417940",
+    "name": "The History of... Part 2"
+   }
+  }
+ },
+ {
+  "id": 282,
+  "url": "https://www.tvmaze.com/shows/282/awkward",
+  "name": "Awkward.",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Drama",
+   "Comedy",
+   "Romance"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2011-07-19",
+  "ended": "2016-05-24",
+  "officialSite": "http://www.mtv.com/shows/awkward",
+  "schedule": {
+   "time": "22:00",
+   "days": [
+    "Tuesday"
+   ]
+  },
+  "rating": {
+   "average": 7.3
+  },
+  "weight": 96,
+  "network": {
+   "id": 22,
+   "name": "MTV",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": null
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 28691,
+   "thetvdb": 249882,
+   "imdb": "tt1663676"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/494/1235459.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/494/1235459.jpg"
+  },
+  "summary": "<p>This series takes an irreverent look at the conflict, chaos and humor that defines teenage life through the eyes of 15-year-old Jenna Hamilton, whose life begins to change when a simple accident becomes an epic misunderstanding and is blown way out of proportion.</p><p>Narrated in the first-person voice of Jenna's blog posts, <b>Awkward</b> captures the humor within the struggles and experiences everyone can relate to from their formative years. The series picks up in the aftermath of the accident as she must deal with a new not-so-fun stigma, while at the same time managing the other daily drama that comes with being a teenager. From a secret relationship with a popular guy, to being undermined by a mean girl, and parents who just don't get it - Jenna's misfortune will eventually serve as the catalyst for amazing change, but it's not without some missteps and mishaps along the way.</p>",
+  "updated": 1704793378,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/282"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/770179",
+    "name": "Happy Campers. Happier Trails"
+   }
+  }
+ },
+ {
+  "id": 283,
+  "url": "https://www.tvmaze.com/shows/283/faking-it",
+  "name": "Faking It",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Comedy",
+   "Romance"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2014-04-22",
+  "ended": "2016-05-17",
+  "officialSite": "http://www.mtv.com/shows/faking-it",
+  "schedule": {
+   "time": "22:30",
+   "days": [
+    "Tuesday"
+   ]
+  },
+  "rating": {
+   "average": 7.5
+  },
+  "weight": 88,
+  "network": {
+   "id": 22,
+   "name": "MTV",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": null
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 37425,
+   "thetvdb": 277169,
+   "imdb": "tt3127020"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4824.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4824.jpg"
+  },
+  "summary": "<p><b>Faking It</b> is a romantic comedy about two best friends who love each other - in slightly different ways. After numerous failed attempts to become popular, the girls are mistakenly outed as lesbians, which launches them to instant celebrity status. Seduced by their newfound fame, Karma and Amy decide to keep up their romantic ruse.</p>",
+  "updated": 1764855113,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/283"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/758603",
+    "name": "Up in Flames"
+   }
+  }
+ },
+ {
+  "id": 284,
+  "url": "https://www.tvmaze.com/shows/284/mr-selfridge",
+  "name": "Mr. Selfridge",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Drama"
+  ],
+  "status": "Ended",
+  "runtime": 60,
+  "averageRuntime": 60,
+  "premiered": "2013-01-06",
+  "ended": "2016-03-11",
+  "officialSite": null,
+  "schedule": {
+   "time": "21:00",
+   "days": [
+    "Sunday"
+   ]
+  },
+  "rating": {
+   "average": 7.6
+  },
+  "weight": 88,
+  "network": {
+   "id": 35,
+   "name": "ITV1",
+   "country": {
+    "name": "United Kingdom",
+    "code": "GB",
+    "timezone": "Europe/London"
+   },
+   "officialSite": "https://www.itv.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 33287,
+   "thetvdb": 261633,
+   "imdb": "tt2310212"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4876.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4876.jpg"
+  },
+  "summary": "<p><b>Mr. Selfridge</b> tells the story of 'Mile a Minute Harry', a man with a mission to make shopping as thrilling as sex.</p>",
+  "updated": 1704793837,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/284"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/560945",
+    "name": "Episode 10"
+   }
+  }
+ },
+ {
+  "id": 285,
+  "url": "https://www.tvmaze.com/shows/285/signed-sealed-delivered",
+  "name": "Signed, Sealed, Delivered",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Romance",
+   "Mystery"
+  ],
+  "status": "To Be Determined",
+  "runtime": 120,
+  "averageRuntime": 95,
+  "premiered": "2013-10-12",
+  "ended": null,
+  "officialSite": "http://www.hallmarkmoviesandmysteries.com/signed-sealed-delivered",
+  "schedule": {
+   "time": "20:00",
+   "days": [
+    "Saturday"
+   ]
+  },
+  "rating": {
+   "average": 7.8
+  },
+  "weight": 98,
+  "network": {
+   "id": 252,
+   "name": "Hallmark Mystery",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://www.hallmarkmoviesandmysteries.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 35139,
+   "thetvdb": 274273,
+   "imdb": "tt3592718"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/179/448532.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/179/448532.jpg"
+  },
+  "summary": "<p><b>Signed, Sealed, Delivered</b> is a wonderful combination of romance, comedy and drama that follows the lives of four postal detectives who transform themselves into a team of detectives to track down intended recipients of undeliverable mail. Their missions take them out of the office and into an unpredictable world where redirected letters and packages can save lives, solve crimes, reunite old loves and change futures by arriving late but somehow always on time.</p><p>The team includes charming Oliver O'Toole, a genius postal detective and the group's leader; new team member Shane McInerney, a technophile who brings 21st century sensibility to the group; free-spirited, \"girl next door\" Rita Haywith who has a photographic memory; and lovable Norman Dorman, a master in conventional research methods.</p>",
+  "updated": 1766849789,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/285"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/3208031",
+    "name": "To the Moon and Back"
+   }
+  }
+ },
+ {
+  "id": 286,
+  "url": "https://www.tvmaze.com/shows/286/happy-valley",
+  "name": "Happy Valley",
+  "type": "Scripted",
+  "language": "English",
+  "genres": [
+   "Drama",
+   "Crime"
+  ],
+  "status": "Ended",
+  "runtime": null,
+  "averageRuntime": 61,
+  "premiered": "2014-04-29",
+  "ended": "2023-02-05",
+  "officialSite": "http://www.bbc.co.uk/programmes/b06zqjpj",
+  "schedule": {
+   "time": "21:00",
+   "days": [
+    "Sunday"
+   ]
+  },
+  "rating": {
+   "average": 8.1
+  },
+  "weight": 96,
+  "network": {
+   "id": 12,
+   "name": "BBC One",
+   "country": {
+    "name": "United Kingdom",
+    "code": "GB",
+    "timezone": "Europe/London"
+   },
+   "officialSite": "https://www.bbc.co.uk/bbcone"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 42006,
+   "thetvdb": 280537,
+   "imdb": "tt3428912"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4886.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4886.jpg"
+  },
+  "summary": "<p>When a kidnap spirals out of control, Yorkshire police sergeant Catherine Cawood comes face to face with the man who destroyed her family.</p>",
+  "updated": 1751990743,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/286"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/2479306",
+    "name": "Episode 6"
+   }
+  }
+ },
+ {
+  "id": 287,
+  "url": "https://www.tvmaze.com/shows/287/kroll-show",
+  "name": "Kroll Show",
+  "type": "Variety",
+  "language": "English",
+  "genres": [
+   "Comedy"
+  ],
+  "status": "Ended",
+  "runtime": 30,
+  "averageRuntime": 30,
+  "premiered": "2013-01-16",
+  "ended": "2015-03-24",
+  "officialSite": null,
+  "schedule": {
+   "time": "22:30",
+   "days": [
+    "Tuesday"
+   ]
+  },
+  "rating": {
+   "average": null
+  },
+  "weight": 88,
+  "network": {
+   "id": 23,
+   "name": "Comedy Central",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://www.cc.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 28883,
+   "thetvdb": 265387,
+   "imdb": "tt1981538"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4895.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4895.jpg"
+  },
+  "summary": "<p>With unforgettable recurring characters like Bobby Bottleservice, the PubLIZity Girls, Ref Jeff, C-Czar and more, Kroll Show skewers our television-obsessed culture and the rabid fan base it breeds. More than just a collection of sketches, it's Nick Kroll's one-of-a-kind take on pop culture and the meaning of celebrity.</p>",
+  "updated": 1704793881,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/287"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/144334",
+    "name": "This Has Been Such An Amazing Experience"
+   }
+  }
+ },
+ {
+  "id": 288,
+  "url": "https://www.tvmaze.com/shows/288/american-idol",
+  "name": "American Idol",
+  "type": "Reality",
+  "language": "English",
+  "genres": [
+   "Music"
+  ],
+  "status": "Running",
+  "runtime": 120,
+  "averageRuntime": 107,
+  "premiered": "2002-06-11",
+  "ended": null,
+  "officialSite": "https://abc.com/shows/american-idol/",
+  "schedule": {
+   "time": "20:00",
+   "days": [
+    "Monday"
+   ]
+  },
+  "rating": {
+   "average": 5.1
+  },
+  "weight": 98,
+  "network": {
+   "id": 3,
+   "name": "ABC",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://abc.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 2601,
+   "thetvdb": 70814,
+   "imdb": "tt0319931"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/607/1518246.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/607/1518246.jpg"
+  },
+  "summary": "<p><b>American Idol </b>is an American singing competition show, where contestants perform in front of a panel of star judges, representing the music industry. The winner is determined by viewers' vote.</p>",
+  "updated": 1793987716,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/288"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/3605243",
+    "name": "Grand Finale"
+   },
+   "nextepisode": {
+    "href": "https://api.tvmaze.com/episodes/3805567",
+    "name": "American Idol at 25"
+   }
+  }
+ },
+ {
+  "id": 289,
+  "url": "https://www.tvmaze.com/shows/289/americas-got-talent",
+  "name": "America's Got Talent",
+  "type": "Variety",
+  "language": "English",
+  "genres": [
+   "Music"
+  ],
+  "status": "To Be Determined",
+  "runtime": 120,
+  "averageRuntime": 106,
+  "premiered": "2006-06-21",
+  "ended": null,
+  "officialSite": "http://www.nbc.com/americas-got-talent",
+  "schedule": {
+   "time": "20:00",
+   "days": [
+    "Tuesday"
+   ]
+  },
+  "rating": {
+   "average": 5.7
+  },
+  "weight": 99,
+  "network": {
+   "id": 1,
+   "name": "NBC",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": "https://www.nbc.com/"
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 10408,
+   "thetvdb": 79490,
+   "imdb": "tt0759364"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/625/1564299.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/625/1564299.jpg"
+  },
+  "summary": "<p>With the talent search open to acts of all ages, <b>America's Got Talent</b> has brought the variety format back to the forefront of American culture by showcasing performers from across the country. The series is a true celebration of the American spirit, featuring a colorful array of singers, dancers, comedians, contortionists, impressionists, jugglers, magicians, ventriloquists and hopeful stars, all vying for their chance to win America's hearts and the $1 million prize.</p>",
+  "updated": 1793792782,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/289"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/3696203",
+    "name": "Finale Results"
+   }
+  }
+ },
+ {
+  "id": 290,
+  "url": "https://www.tvmaze.com/shows/290/adventure-time",
+  "name": "Adventure Time",
+  "type": "Animation",
+  "language": "English",
+  "genres": [
+   "Comedy",
+   "Adventure",
+   "Fantasy"
+  ],
+  "status": "Ended",
+  "runtime": 15,
+  "averageRuntime": 15,
+  "premiered": "2008-12-07",
+  "ended": "2018-09-03",
+  "officialSite": "http://www.cartoonnetwork.com/video/adventuretime/",
+  "schedule": {
+   "time": "19:45",
+   "days": [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday"
+   ]
+  },
+  "rating": {
+   "average": 7.8
+  },
+  "weight": 98,
+  "network": {
+   "id": 11,
+   "name": "Cartoon Network",
+   "country": {
+    "name": "United States",
+    "code": "US",
+    "timezone": "America/New_York"
+   },
+   "officialSite": null
+  },
+  "webChannel": null,
+  "dvdCountry": null,
+  "externals": {
+   "tvrage": 23369,
+   "thetvdb": 152831,
+   "imdb": "tt1305826"
+  },
+  "image": {
+   "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/4898.jpg",
+   "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/4898.jpg"
+  },
+  "summary": "<p><b>Adventure Time's</b> unlikely heroes Finn and Jake are buddies who traverse the mystical Land of Ooo and encounter its colorful inhabitants.</p>",
+  "updated": 1782311663,
+  "_links": {
+   "self": {
+    "href": "https://api.tvmaze.com/shows/290"
+   },
+   "previousepisode": {
+    "href": "https://api.tvmaze.com/episodes/1500182",
+    "name": "Come Along with Me"
+   }
+  }
+ }
+]
