@@ -14,6 +14,7 @@ const $ = (id) => document.getElementById(id);
 
 let engine = null;
 let engineModel = null;
+let worker = null;
 
 // The fine-tuned models (train/): our weights, served from this page's models/
 // folder (train/convert.sh), with WebLLM's own prebuilt library for the same base
@@ -25,30 +26,49 @@ const FINE_TUNED = ["Qwen3-1.7B", "Qwen3-0.6B"].map((base) => {
 });
 const appConfig = { ...prebuiltAppConfig, model_list: [...prebuiltAppConfig.model_list, ...FINE_TUNED] };
 
+// Ending the worker frees everything the model held, the GPU device and the
+// grammar compiler's WebAssembly memory with it, even when that memory is
+// already dead (see askModel).
+function dropEngine() {
+  if (worker) worker.terminate();
+  worker = null; engine = null; engineModel = null;
+}
+
 async function loadModel(modelId) {
   if (engine && engineModel === modelId) return engine;
-  if (engine) { await engine.unload(); engine = null; }
+  dropEngine();
   const t0 = performance.now();
   setStatus(`Loading ${modelId}…`);
-  engine = await CreateWebWorkerMLCEngine(
-    new Worker(new URL("./worker.js", import.meta.url), { type: "module" }),
-    modelId,
-    { appConfig, initProgressCallback: (p) => setStatus(p.text) },
-  );
+  worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+  engine = await CreateWebWorkerMLCEngine(worker, modelId,
+    { appConfig, initProgressCallback: (p) => setStatus(p.text) });
   engineModel = modelId;
   setStatus(`${modelId} ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   return engine;
 }
 
+// WebLLM 0.2.88 keeps one grammar compiler per model, with its cache on, so
+// every new schema (every new set of data keys) stays compiled in the worker's
+// WebAssembly memory. After about eleven, the next compile aborts that memory:
+// the call throws GrammarMatcherInitError and every later call hangs. Measured
+// on 2026-12-02 with the 1.7B and 0.6B fine-tunes, headless Chrome 158. The
+// cure is a fresh worker; a reload from the browser's cache takes ~13 s.
+const MODEL_TIMEOUT_MS = 90_000;
+const isDeadWorker = (e) => /GrammarMatcherInitError|Aborted\(|timed out/.test(e && e.message ? e.message : String(e));
+
 async function askModel(desc, rows, hint) {
   const t0 = performance.now();
-  const reply = await engine.chat.completions.create({
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer: timed out after ${MODEL_TIMEOUT_MS / 1000} s`)), MODEL_TIMEOUT_MS);
+  });
+  const reply = await Promise.race([timeout, engine.chat.completions.create({
     messages: prompt(desc, rows, hint),
     response_format: { type: "json_object", schema: JSON.stringify(layoutSchema(desc)) },
     temperature: 0.2,
     max_tokens: 400,
     extra_body: { enable_thinking: false },
-  });
+  })]).finally(() => clearTimeout(timer));
   const ms = performance.now() - t0;
   // Qwen3 with thinking off still emits an empty <think></think> before the
   // grammar-constrained JSON (WebLLM 0.2.88); drop it.
@@ -102,7 +122,19 @@ async function run() {
   if (!engine) { setStatus(hasGpu ? "Rules only. Load a model to let it choose." : "No WebGPU here: rules only. Use Chrome or Edge with WebGPU."); return; }
   setStatus("The model is choosing…");
   try {
-    const r = await askModel(desc, rows, $("hint").value.trim());
+    const hint = $("hint").value.trim();
+    let r;
+    try { r = await askModel(desc, rows, hint); }
+    catch (e) {
+      if (!isDeadWorker(e)) throw e;
+      // Once, with a fresh worker: the data is fine, the worker's memory is not.
+      const id = engineModel;
+      dropEngine();
+      setStatus("The grammar compiler ran out of memory. Reloading the model…");
+      await loadModel(id);
+      setStatus("The model is choosing…");
+      r = await askModel(desc, rows, hint);
+    }
     show(tidy(r.spec, desc, rows), rows, engineModel);
     setStatus(`Chosen in ${(r.ms / 1000).toFixed(2)} s · ${r.prompt ?? "?"} prompt + ${r.tokens ?? "?"} output tokens` +
               (r.tps ? ` · ${r.tps.toFixed(0)} tok/s` : ""));
@@ -111,10 +143,11 @@ async function run() {
     // A lost GPU device (driver reset, timeout, another app taking the GPU)
     // leaves the engine unusable: drop it so the next Load starts clean.
     if (/mapAsync|device (was )?lost|ModelNotLoaded|GPUDevice/i.test(msg)) {
-      engine = null; engineModel = null;
+      dropEngine();
       setStatus("The GPU device was lost (driver reset or timeout). The rules' layout stays; load the model again to retry.");
       return;
     }
+    if (isDeadWorker(e)) dropEngine();   // twice in a row: leave it to the next Load
     setStatus("The model failed: " + msg + " (the rules' layout stays)");
   }
 }

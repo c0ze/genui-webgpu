@@ -68,6 +68,10 @@ try {
   await new Promise((r) => (ws.onopen = r));
   await send("Page.enable");
   await send("Runtime.enable");
+  // Test the code on disk, not what Chrome cached from an earlier run. The
+  // model's weights live in Cache Storage, which this does not touch.
+  await send("Network.enable");
+  await send("Network.setCacheDisabled", { cacheDisabled: true });
   await send("Page.navigate", { url: "http://localhost:8798/" });
   await until(`document.getElementById("decided-by")?.textContent.length > 0`, 20000, "the page");
 
@@ -87,19 +91,21 @@ try {
   const results = [];
   for (const name of names) {
     for (const hint of [null, HINTS[name]].filter((h) => h !== undefined)) {
+      const t1 = Date.now();
       await evaluate(`document.getElementById("dataset").value = ${JSON.stringify(name)};
                       document.getElementById("hint").value = ${JSON.stringify(hint || "")};
                       document.getElementById("status").textContent = ""; document.getElementById("run").click(); true`);
       const status = await until(`(() => { const s = document.getElementById("status").textContent;
                                             return /Chosen in|failed|Could not/.test(s) ? s : false })()`, 120000, name);
+      const wall = (Date.now() - t1) / 1000;   // with any fetch or model reload in it
       const spec = JSON.parse(await evaluate(`document.getElementById("spec").textContent`));
       const fixes = await evaluate(`document.getElementById("fixes").textContent`);
       const file = `${name.replace(/\W+/g, "-").toLowerCase()}${hint ? "-hint" : ""}.png`;
       await shot(file);
-      results.push({ dataset: name, hint, status, fixes, spec, screenshot: file });
+      results.push({ dataset: name, hint, status, wall, fixes, spec, screenshot: file });
       // A lost device means the GPU reset: stop rather than keep loading it.
       if (/GPU device was lost/.test(status)) throw new Error("GPU device lost; stopping (see journalctl -k for amdgpu ring timeouts)");
-      console.log(`\n== ${name}${hint ? ` (hint: ${hint})` : ""}\n${status}${fixes ? "\n" + fixes : ""}\n${JSON.stringify(spec)}`);
+      console.log(`\n== ${name}${hint ? ` (hint: ${hint})` : ""}\n${status} · ${wall.toFixed(1)} s wall${fixes ? "\n" + fixes : ""}\n${JSON.stringify(spec)}`);
     }
   }
   writeFileSync(join(OUT, `results-${MODEL}.json`), JSON.stringify({ model: MODEL, adapter: gpu, results }, null, 2));

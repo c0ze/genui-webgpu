@@ -258,8 +258,7 @@ Caveats:
   its 102 answers ran into whitespace and never closed their JSON
   (`eval-base-4b-uncapped.jsonl`). The page always has the cap, so the table
   uses the capped run.
-- **No browser test yet.** This session ran no WebGPU test on the local GPU.
-  The weights are installed and checked against their md5s.
+- **The browser test came after.** See Round 4.
 
 **Serving the fine-tuned weights.** The parts (`mlc-*.tar.part*`) and
 `models/` are git-ignored. `train/install_model.sh 1.7b` (or `0.6b`) does the
@@ -279,3 +278,55 @@ python3 train/colab_run.py       # train, evaluate and convert on a Colab L4
 train/install_model.sh 1.7b
 python3 train/score.py
 ```
+
+## Round 4 (2026-12-02): the fine-tunes in the browser
+
+`tools/bench.mjs` ran both q4 fine-tunes in headless Chrome 158 (Vulkan, RX
+9060 XT) on all 15 datasets, seven of them also with a hint, served from
+`models/` on the local `http.server`. The driver logged no GPU fault.
+
+| | 1.7B + LoRA (0.94 GB) | 0.6B + LoRA (0.34 GB) |
+|---|---|---|
+| Load and first answer | 38 s the first time, 13 s from the browser's cache | 18 s the first time |
+| Answer, schema seen before | 2.2 to 3.0 s | 1.4 to 2.1 s |
+| Answer, new schema | 9 to 12.6 s | 8.5 to 14 s |
+| Generation | 63 to 78 tok/s | 50 to 90 tok/s |
+| Valid spec | every answer | every answer |
+
+What they chose:
+- **The 1.7B makes a sensible choice in nearly every case.**
+  - It picks galleries for data with pictures, timelines for releases and
+    logs, and tables for the test matrix and the CSV.
+  - It follows the hints: "worst runs first" sorts by `worst_lines`, "group by
+    game" groups, and "tallest first, make it look like an old Amiga" gives
+    `workbench`, sorted by height.
+  - Misses: it titled the Reliquary sample "Music Tracks". For "when will it
+    rain?" it sorted newest first and did not lead with the rain probability.
+- **The 0.6B is weaker, as its q4 scores said.**
+  - Mostly `paper`, often sorted the wrong way.
+  - It ignored "worst runs first" and "group by game", but followed the Amiga
+    hint.
+
+**Bug found and fixed: the grammar compiler runs out of memory.**
+- WebLLM 0.2.88 keeps one xgrammar compiler per model with its cache on, so
+  every new schema (every new set of data keys) stays compiled in the worker's
+  WebAssembly memory.
+- In both runs the twelfth new schema (Open-Meteo) aborted that memory. The
+  call threw `GrammarMatcherInitError: … Aborted()` and every later call hung.
+- On a fresh load the same dataset works, so the data is not the cause.
+- `app.js` now does three things:
+  - it keeps the worker and ends it to drop an engine;
+  - it gives each answer 90 s;
+  - on that error or a timeout it starts a new worker, reloads the model from
+    the browser's cache (about 13 s) and asks once more.
+- With the fix the 1.7B answered all 22 cases in one session. Open-Meteo took
+  21.6 s against about 10 s for the other new schemas. That fits a reload, but
+  the run did not log the reload itself.
+- The other cure would be one fixed schema with free-string keys, checked
+  after the answer. That needs a single compile, but the grammar would no
+  longer forbid keys that do not exist.
+
+`tools/bench.mjs` now turns off Chrome's HTTP cache, so it tests the code on
+disk; the weights in Cache Storage stay. It also records each case's wall
+time, fetch and any reload included. Its results and screenshots are in
+`bench-out/` (git-ignored).
