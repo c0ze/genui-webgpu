@@ -1,0 +1,108 @@
+{
+  "ids": [
+    "train-7000008-0",
+    "train-7000024-0",
+    "train-7000064-0",
+    "train-7000066-0",
+    "train-7000066-1",
+    "train-7000072-0",
+    "train-7000080-0",
+    "train-7000106-0",
+    "train-7000109-0",
+    "train-7000140-0",
+    "train-7000165-0",
+    "train-7000168-0",
+    "train-7000168-1",
+    "train-7000170-0",
+    "train-7000205-0",
+    "train-7000219-0",
+    "train-7000219-1",
+    "train-7000231-0",
+    "train-7000231-1",
+    "train-7000360-0"
+  ],
+  "merged": {
+    "acc": 0.9599999785423279,
+    "nll": 0.090353824198246,
+    "slots": {
+      "layout": 0.949999988079071,
+      "style": 0.949999988079071,
+      "primary": 1.0,
+      "secondary": 0.8999999761581421,
+      "badge": 0.949999988079071,
+      "image": 1.0,
+      "date": 1.0,
+      "sort_by": 1.0,
+      "sort_desc": 0.8500000238418579,
+      "group_by": 1.0
+    },
+    "matches_merged": {
+      "layout": 20,
+      "style": 20,
+      "primary": 20,
+      "secondary": 20,
+      "badge": 20,
+      "image": 20,
+      "date": 20,
+      "sort_by": 20,
+      "sort_desc": 20,
+      "group_by": 20
+    }
+  },
+  "stock": {
+    "acc": 0.9549999833106995,
+    "nll": 0.15200218558311462,
+    "slots": {
+      "layout": 0.949999988079071,
+      "style": 0.949999988079071,
+      "primary": 1.0,
+      "secondary": 0.949999988079071,
+      "badge": 0.8500000238418579,
+      "image": 1.0,
+      "date": 1.0,
+      "sort_by": 0.949999988079071,
+      "sort_desc": 0.949999988079071,
+      "group_by": 0.949999988079071
+    },
+    "matches_merged": {
+      "layout": 19,
+      "style": 20,
+      "primary": 20,
+      "secondary": 17,
+      "badge": 18,
+      "image": 20,
+      "date": 20,
+      "sort_by": 19,
+      "sort_desc": 18,
+      "group_by": 19
+    }
+  },
+  "recovered": {
+    "acc": 0.9700000286102295,
+    "nll": 0.09548988938331604,
+    "slots": {
+      "layout": 0.949999988079071,
+      "style": 0.949999988079071,
+      "primary": 1.0,
+      "secondary": 0.949999988079071,
+      "badge": 0.949999988079071,
+      "image": 1.0,
+      "date": 1.0,
+      "sort_by": 1.0,
+      "sort_desc": 0.8999999761581421,
+      "group_by": 1.0
+    },
+    "matches_merged": {
+      "layout": 20,
+      "style": 20,
+      "primary": 20,
+      "secondary": 17,
+      "badge": 20,
+      "image": 20,
+      "date": 20,
+      "sort_by": 20,
+      "sort_desc": 19,
+      "group_by": 20
+    }
+  }
+}

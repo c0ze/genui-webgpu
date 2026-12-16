@@ -1,0 +1,587 @@
+{
+  "layout": {
+    "ParamSize": 339,
+    "ParamBytes": 968001536.0,
+    "BitsPerParam": 4.500828151065705
+  },
+  "layers": {
+    "model.layers.0.self_attn.c_attn": {
+      "changed": 8346181,
+      "relative_mse": 0.0001520153431316995,
+      "peak_to_mean": 130.7032928466797
+    },
+    "model.layers.0.self_attn.o_proj": {
+      "changed": 4176763,
+      "relative_mse": 0.00028915573568900525,
+      "peak_to_mean": 97.44853973388672
+    },
+    "model.layers.0.mlp.gate_up_proj": {
+      "changed": 25034114,
+      "relative_mse": 0.0005269391508042462,
+      "peak_to_mean": 258.3821716308594
+    },
+    "model.layers.0.mlp.down_proj": {
+      "changed": 12521484,
+      "relative_mse": 0.0002698708670197415,
+      "peak_to_mean": 402.9617919921875
+    },
+    "model.layers.1.self_attn.c_attn": {
+      "changed": 8347303,
+      "relative_mse": 0.00043454206307280273,
+      "peak_to_mean": 246.30563354492188
+    },
+    "model.layers.1.self_attn.o_proj": {
+      "changed": 4174804,
+      "relative_mse": 0.0006493195966915222,
+      "peak_to_mean": 79.63774108886719
+    },
+    "model.layers.1.mlp.gate_up_proj": {
+      "changed": 25022840,
+      "relative_mse": 9.377334677115496e-05,
+      "peak_to_mean": 406.0242004394531
+    },
+    "model.layers.1.mlp.down_proj": {
+      "changed": 12531865,
+      "relative_mse": 0.0003171974662054666,
+      "peak_to_mean": 678.1632690429688
+    },
+    "model.layers.2.self_attn.c_attn": {
+      "changed": 8346993,
+      "relative_mse": 0.0004602468188171193,
+      "peak_to_mean": 406.7821350097656
+    },
+    "model.layers.2.self_attn.o_proj": {
+      "changed": 4174688,
+      "relative_mse": 0.0005776315637761195,
+      "peak_to_mean": 20.400890350341797
+    },
+    "model.layers.2.mlp.gate_up_proj": {
+      "changed": 25035942,
+      "relative_mse": 0.00012158377598323826,
+      "peak_to_mean": 523.5012817382812
+    },
+    "model.layers.2.mlp.down_proj": {
+      "changed": 12523203,
+      "relative_mse": 0.0002501501966528467,
+      "peak_to_mean": 6143.2685546875
+    },
+    "model.layers.3.self_attn.c_attn": {
+      "changed": 8346588,
+      "relative_mse": 0.0005540833766796875,
+      "peak_to_mean": 262.2281188964844
+    },
+    "model.layers.3.self_attn.o_proj": {
+      "changed": 4174098,
+      "relative_mse": 0.000645047789059636,
+      "peak_to_mean": 33.49880599975586
+    },
+    "model.layers.3.mlp.gate_up_proj": {
+      "changed": 25036956,
+      "relative_mse": 0.00014971134326302327,
+      "peak_to_mean": 527.6123046875
+    },
+    "model.layers.3.mlp.down_proj": {
+      "changed": 12529841,
+      "relative_mse": 0.0005645160793229994,
+      "peak_to_mean": 182.4652557373047
+    },
+    "model.layers.4.self_attn.c_attn": {
+      "changed": 8346947,
+      "relative_mse": 0.0005060526550908324,
+      "peak_to_mean": 262.2615661621094
+    },
+    "model.layers.4.self_attn.o_proj": {
+      "changed": 4173910,
+      "relative_mse": 0.0010056374658405122,
+      "peak_to_mean": 34.27303695678711
+    },
+    "model.layers.4.mlp.gate_up_proj": {
+      "changed": 25037370,
+      "relative_mse": 0.00018626980594598335,
+      "peak_to_mean": 477.2120361328125
+    },
+    "model.layers.4.mlp.down_proj": {
+      "changed": 12526433,
+      "relative_mse": 0.0005362999141470943,
+      "peak_to_mean": 105.2403335571289
+    },
+    "model.layers.5.self_attn.c_attn": {
+      "changed": 8348181,
+      "relative_mse": 0.0005104650234353913,
+      "peak_to_mean": 270.3238525390625
+    },
+    "model.layers.5.self_attn.o_proj": {
+      "changed": 4174280,
+      "relative_mse": 0.0011393860352159357,
+      "peak_to_mean": 18.257898330688477
+    },
+    "model.layers.5.mlp.gate_up_proj": {
+      "changed": 25040045,
+      "relative_mse": 0.0005609874311203434,
+      "peak_to_mean": 135.5325927734375
+    },
+    "model.layers.5.mlp.down_proj": {
+      "changed": 12521049,
+      "relative_mse": 0.0006536378061519066,
+      "peak_to_mean": 46.962791442871094
+    },
+    "model.layers.6.self_attn.c_attn": {
+      "changed": 8346470,
+      "relative_mse": 0.0004440054701179498,
+      "peak_to_mean": 200.05494689941406
+    },
+    "model.layers.6.self_attn.o_proj": {
+      "changed": 4174899,
+      "relative_mse": 0.0006764113792551557,
+      "peak_to_mean": 57.68511962890625
+    },
+    "model.layers.6.mlp.gate_up_proj": {
+      "changed": 25039618,
+      "relative_mse": 0.00045626122694432847,
+      "peak_to_mean": 189.64820861816406
+    },
+    "model.layers.6.mlp.down_proj": {
+      "changed": 12522254,
+      "relative_mse": 0.0007025968429276134,
+      "peak_to_mean": 74.97197723388672
+    },
+    "model.layers.7.self_attn.c_attn": {
+      "changed": 8346842,
+      "relative_mse": 0.0005072736568353666,
+      "peak_to_mean": 137.25250244140625
+    },
+    "model.layers.7.self_attn.o_proj": {
+      "changed": 4174853,
+      "relative_mse": 0.000917068821737634,
+      "peak_to_mean": 15.31567096710205
+    },
+    "model.layers.7.mlp.gate_up_proj": {
+      "changed": 25040911,
+      "relative_mse": 0.00038621632382654884,
+      "peak_to_mean": 225.16094970703125
+    },
+    "model.layers.7.mlp.down_proj": {
+      "changed": 12525318,
+      "relative_mse": 0.0006405066010671173,
+      "peak_to_mean": 414.82208251953125
+    },
+    "model.layers.8.self_attn.c_attn": {
+      "changed": 8347740,
+      "relative_mse": 0.00047061130013102546,
+      "peak_to_mean": 151.9595184326172
+    },
+    "model.layers.8.self_attn.o_proj": {
+      "changed": 4175040,
+      "relative_mse": 0.0005425333000619658,
+      "peak_to_mean": 27.723583221435547
+    },
+    "model.layers.8.mlp.gate_up_proj": {
+      "changed": 25040406,
+      "relative_mse": 0.00048134060956237293,
+      "peak_to_mean": 200.19076538085938
+    },
+    "model.layers.8.mlp.down_proj": {
+      "changed": 12526514,
+      "relative_mse": 0.0007789019572735522,
+      "peak_to_mean": 72.47905731201172
+    },
+    "model.layers.9.self_attn.c_attn": {
+      "changed": 8347713,
+      "relative_mse": 0.00043838607405947337,
+      "peak_to_mean": 341.13604736328125
+    },
+    "model.layers.9.self_attn.o_proj": {
+      "changed": 4175404,
+      "relative_mse": 0.0010021565720355935,
+      "peak_to_mean": 24.962020874023438
+    },
+    "model.layers.9.mlp.gate_up_proj": {
+      "changed": 25041638,
+      "relative_mse": 0.0005376993311945139,
+      "peak_to_mean": 262.3494873046875
+    },
+    "model.layers.9.mlp.down_proj": {
+      "changed": 12528173,
+      "relative_mse": 0.0007371707729092609,
+      "peak_to_mean": 277.0457763671875
+    },
+    "model.layers.10.self_attn.c_attn": {
+      "changed": 8347678,
+      "relative_mse": 0.00037728626273744964,
+      "peak_to_mean": 446.2021179199219
+    },
+    "model.layers.10.self_attn.o_proj": {
+      "changed": 4175390,
+      "relative_mse": 0.0009443790828095149,
+      "peak_to_mean": 63.4996452331543
+    },
+    "model.layers.10.mlp.gate_up_proj": {
+      "changed": 25042292,
+      "relative_mse": 0.0005141884880927372,
+      "peak_to_mean": 269.0395812988281
+    },
+    "model.layers.10.mlp.down_proj": {
+      "changed": 12532233,
+      "relative_mse": 0.0006382000109952116,
+      "peak_to_mean": 271.46630859375
+    },
+    "model.layers.11.self_attn.c_attn": {
+      "changed": 8351704,
+      "relative_mse": 0.0003523399076813174,
+      "peak_to_mean": 778.743896484375
+    },
+    "model.layers.11.self_attn.o_proj": {
+      "changed": 4175470,
+      "relative_mse": 0.0014038475717012288,
+      "peak_to_mean": 18.86568260192871
+    },
+    "model.layers.11.mlp.gate_up_proj": {
+      "changed": 25041077,
+      "relative_mse": 0.0006134164361978996,
+      "peak_to_mean": 217.593505859375
+    },
+    "model.layers.11.mlp.down_proj": {
+      "changed": 12531542,
+      "relative_mse": 0.0009017329680509675,
+      "peak_to_mean": 281.4914245605469
+    },
+    "model.layers.12.self_attn.c_attn": {
+      "changed": 8348784,
+      "relative_mse": 0.00028301161906498304,
+      "peak_to_mean": 705.270263671875
+    },
+    "model.layers.12.self_attn.o_proj": {
+      "changed": 4176147,
+      "relative_mse": 0.0006440980777962924,
+      "peak_to_mean": 30.735610961914062
+    },
+    "model.layers.12.mlp.gate_up_proj": {
+      "changed": 25040908,
+      "relative_mse": 0.0006145555987166078,
+      "peak_to_mean": 214.6163787841797
+    },
+    "model.layers.12.mlp.down_proj": {
+      "changed": 12534255,
+      "relative_mse": 0.0009143734490392593,
+      "peak_to_mean": 43.79978942871094
+    },
+    "model.layers.13.self_attn.c_attn": {
+      "changed": 8350094,
+      "relative_mse": 0.00029774050580916284,
+      "peak_to_mean": 760.43505859375
+    },
+    "model.layers.13.self_attn.o_proj": {
+      "changed": 4176306,
+      "relative_mse": 0.0006586557211687954,
+      "peak_to_mean": 30.842479705810547
+    },
+    "model.layers.13.mlp.gate_up_proj": {
+      "changed": 25042158,
+      "relative_mse": 0.0006613023988093071,
+      "peak_to_mean": 214.2030792236328
+    },
+    "model.layers.13.mlp.down_proj": {
+      "changed": 12534713,
+      "relative_mse": 0.0010503005571209797,
+      "peak_to_mean": 26.40953254699707
+    },
+    "model.layers.14.self_attn.c_attn": {
+      "changed": 8349912,
+      "relative_mse": 0.00034477874507708045,
+      "peak_to_mean": 743.5379638671875
+    },
+    "model.layers.14.self_attn.o_proj": {
+      "changed": 4175370,
+      "relative_mse": 0.0009009261937272143,
+      "peak_to_mean": 142.3367919921875
+    },
+    "model.layers.14.mlp.gate_up_proj": {
+      "changed": 25043764,
+      "relative_mse": 0.0007471608524608682,
+      "peak_to_mean": 178.27528381347656
+    },
+    "model.layers.14.mlp.down_proj": {
+      "changed": 12534892,
+      "relative_mse": 0.0010653103213000322,
+      "peak_to_mean": 57.84695816040039
+    },
+    "model.layers.15.self_attn.c_attn": {
+      "changed": 8349614,
+      "relative_mse": 0.00043452571657289716,
+      "peak_to_mean": 608.194580078125
+    },
+    "model.layers.15.self_attn.o_proj": {
+      "changed": 4175494,
+      "relative_mse": 0.0008491896140480717,
+      "peak_to_mean": 55.27952575683594
+    },
+    "model.layers.15.mlp.gate_up_proj": {
+      "changed": 25046194,
+      "relative_mse": 0.000725194277829236,
+      "peak_to_mean": 209.9888458251953
+    },
+    "model.layers.15.mlp.down_proj": {
+      "changed": 12534707,
+      "relative_mse": 0.0009828566879906803,
+      "peak_to_mean": 37.8577766418457
+    },
+    "model.layers.16.self_attn.c_attn": {
+      "changed": 8351926,
+      "relative_mse": 0.0004302004064213482,
+      "peak_to_mean": 595.3482666015625
+    },
+    "model.layers.16.self_attn.o_proj": {
+      "changed": 4175392,
+      "relative_mse": 0.001057539177566124,
+      "peak_to_mean": 23.55459213256836
+    },
+    "model.layers.16.mlp.gate_up_proj": {
+      "changed": 25046796,
+      "relative_mse": 0.0006716080609071441,
+      "peak_to_mean": 217.154052734375
+    },
+    "model.layers.16.mlp.down_proj": {
+      "changed": 12533342,
+      "relative_mse": 0.0008263620084336067,
+      "peak_to_mean": 22.418394088745117
+    },
+    "model.layers.17.self_attn.c_attn": {
+      "changed": 8352124,
+      "relative_mse": 0.0004225976430727447,
+      "peak_to_mean": 614.3401489257812
+    },
+    "model.layers.17.self_attn.o_proj": {
+      "changed": 4175192,
+      "relative_mse": 0.0007708755363772551,
+      "peak_to_mean": 25.71856117248535
+    },
+    "model.layers.17.mlp.gate_up_proj": {
+      "changed": 25047083,
+      "relative_mse": 0.0006870645059508856,
+      "peak_to_mean": 248.31539916992188
+    },
+    "model.layers.17.mlp.down_proj": {
+      "changed": 12534297,
+      "relative_mse": 0.000936287251168987,
+      "peak_to_mean": 188.84971618652344
+    },
+    "model.layers.18.self_attn.c_attn": {
+      "changed": 8354840,
+      "relative_mse": 0.00046611907097427645,
+      "peak_to_mean": 311.0787048339844
+    },
+    "model.layers.18.self_attn.o_proj": {
+      "changed": 4175322,
+      "relative_mse": 0.0006561507637561287,
+      "peak_to_mean": 42.8427619934082
+    },
+    "model.layers.18.mlp.gate_up_proj": {
+      "changed": 25046304,
+      "relative_mse": 0.000606210142314994,
+      "peak_to_mean": 250.59275817871094
+    },
+    "model.layers.18.mlp.down_proj": {
+      "changed": 12533011,
+      "relative_mse": 0.0010372445194651739,
+      "peak_to_mean": 57.165428161621094
+    },
+    "model.layers.19.self_attn.c_attn": {
+      "changed": 8354059,
+      "relative_mse": 0.0004935706554819379,
+      "peak_to_mean": 155.03712463378906
+    },
+    "model.layers.19.self_attn.o_proj": {
+      "changed": 4176054,
+      "relative_mse": 0.0007008747898941837,
+      "peak_to_mean": 18.595003128051758
+    },
+    "model.layers.19.mlp.gate_up_proj": {
+      "changed": 25045283,
+      "relative_mse": 0.0006050573764303698,
+      "peak_to_mean": 239.052978515625
+    },
+    "model.layers.19.mlp.down_proj": {
+      "changed": 12533358,
+      "relative_mse": 0.0009526491711839764,
+      "peak_to_mean": 67.86359405517578
+    },
+    "model.layers.20.self_attn.c_attn": {
+      "changed": 8354972,
+      "relative_mse": 0.0006286215528169866,
+      "peak_to_mean": 151.85122680664062
+    },
+    "model.layers.20.self_attn.o_proj": {
+      "changed": 4175573,
+      "relative_mse": 0.0004891575958941881,
+      "peak_to_mean": 37.7354850769043
+    },
+    "model.layers.20.mlp.gate_up_proj": {
+      "changed": 25042949,
+      "relative_mse": 0.00059226991079064,
+      "peak_to_mean": 268.8443603515625
+    },
+    "model.layers.20.mlp.down_proj": {
+      "changed": 12532999,
+      "relative_mse": 0.0009064914174845761,
+      "peak_to_mean": 161.57968139648438
+    },
+    "model.layers.21.self_attn.c_attn": {
+      "changed": 8354338,
+      "relative_mse": 0.0008092653057430318,
+      "peak_to_mean": 180.37939453125
+    },
+    "model.layers.21.self_attn.o_proj": {
+      "changed": 4175085,
+      "relative_mse": 0.0006898770985091801,
+      "peak_to_mean": 31.102123260498047
+    },
+    "model.layers.21.mlp.gate_up_proj": {
+      "changed": 25040381,
+      "relative_mse": 0.0006334101255872193,
+      "peak_to_mean": 249.56869506835938
+    },
+    "model.layers.21.mlp.down_proj": {
+      "changed": 12532930,
+      "relative_mse": 0.0009342208421229597,
+      "peak_to_mean": 73.98529052734375
+    },
+    "model.layers.22.self_attn.c_attn": {
+      "changed": 8355129,
+      "relative_mse": 0.0007910036490572083,
+      "peak_to_mean": 169.53717041015625
+    },
+    "model.layers.22.self_attn.o_proj": {
+      "changed": 4174564,
+      "relative_mse": 0.0008951015194496797,
+      "peak_to_mean": 21.73345947265625
+    },
+    "model.layers.22.mlp.gate_up_proj": {
+      "changed": 25038291,
+      "relative_mse": 0.000680765027731336,
+      "peak_to_mean": 211.042236328125
+    },
+    "model.layers.22.mlp.down_proj": {
+      "changed": 12532148,
+      "relative_mse": 0.000875102114991764,
+      "peak_to_mean": 286.02099609375
+    },
+    "model.layers.23.self_attn.c_attn": {
+      "changed": 8351667,
+      "relative_mse": 0.0007111267168058944,
+      "peak_to_mean": 266.5758361816406
+    },
+    "model.layers.23.self_attn.o_proj": {
+      "changed": 4174547,
+      "relative_mse": 0.0009142727513137374,
+      "peak_to_mean": 19.52760124206543
+    },
+    "model.layers.23.mlp.gate_up_proj": {
+      "changed": 25037940,
+      "relative_mse": 0.0007166893534849363,
+      "peak_to_mean": 147.5008087158203
+    },
+    "model.layers.23.mlp.down_proj": {
+      "changed": 12531734,
+      "relative_mse": 0.0009774927783642593,
+      "peak_to_mean": 128.1649932861328
+    },
+    "model.layers.24.self_attn.c_attn": {
+      "changed": 8350667,
+      "relative_mse": 0.0006739858348220979,
+      "peak_to_mean": 209.3322296142578
+    },
+    "model.layers.24.self_attn.o_proj": {
+      "changed": 4174847,
+      "relative_mse": 0.0004610466402125593,
+      "peak_to_mean": 27.33034896850586
+    },
+    "model.layers.24.mlp.gate_up_proj": {
+      "changed": 25037239,
+      "relative_mse": 0.000806621217182596,
+      "peak_to_mean": 137.86199951171875
+    },
+    "model.layers.24.mlp.down_proj": {
+      "changed": 12531815,
+      "relative_mse": 0.0008329708144244641,
+      "peak_to_mean": 477.7061462402344
+    },
+    "model.layers.25.self_attn.c_attn": {
+      "changed": 8350977,
+      "relative_mse": 0.0007243293793479924,
+      "peak_to_mean": 238.8799285888672
+    },
+    "model.layers.25.self_attn.o_proj": {
+      "changed": 4174207,
+      "relative_mse": 0.0005372540415505368,
+      "peak_to_mean": 32.13344955444336
+    },
+    "model.layers.25.mlp.gate_up_proj": {
+      "changed": 25038608,
+      "relative_mse": 0.0008011749482965197,
+      "peak_to_mean": 173.47630310058594
+    },
+    "model.layers.25.mlp.down_proj": {
+      "changed": 12533225,
+      "relative_mse": 0.0007293015154644769,
+      "peak_to_mean": 290.25457763671875
+    },
+    "model.layers.26.self_attn.c_attn": {
+      "changed": 8353148,
+      "relative_mse": 0.001033344889600433,
+      "peak_to_mean": 203.6163787841797
+    },
+    "model.layers.26.self_attn.o_proj": {
+      "changed": 4174815,
+      "relative_mse": 0.0013289075887001427,
+      "peak_to_mean": 23.031293869018555
+    },
+    "model.layers.26.mlp.gate_up_proj": {
+      "changed": 25043812,
+      "relative_mse": 0.0006955678607996466,
+      "peak_to_mean": 231.56463623046875
+    },
+    "model.layers.26.mlp.down_proj": {
+      "changed": 12534052,
+      "relative_mse": 0.000558834478776128,
+      "peak_to_mean": 737.5027465820312
+    },
+    "model.layers.27.self_attn.c_attn": {
+      "changed": 8350524,
+      "relative_mse": 0.000544284138209531,
+      "peak_to_mean": 138.75198364257812
+    },
+    "model.layers.27.self_attn.o_proj": {
+      "changed": 4173868,
+      "relative_mse": 0.001794090129717276,
+      "peak_to_mean": 34.59380340576172
+    },
+    "model.layers.27.mlp.gate_up_proj": {
+      "changed": 25049685,
+      "relative_mse": 0.0004663168969702084,
+      "peak_to_mean": 316.4269104003906
+    },
+    "model.layers.27.mlp.down_proj": {
+      "changed": 12539221,
+      "relative_mse": 0.0002200192102086878,
+      "peak_to_mean": 1498.807861328125
+    }
+  },
+  "calibration": [
+    "train-7000279-0",
+    "train-7000438-0",
+    "train-7000942-1",
+    "train-7000971-0",
+    "train-7000063-1",
+    "train-7000563-1",
+    "train-7001033-0",
+    "train-7000242-0",
+    "train-7000215-0",
+    "train-7000722-1",
+    "train-7000883-0",
+    "train-7000787-0",
+    "train-7000354-1",
+    "train-7000703-1",
+    "train-7000717-1",
+    "train-7000238-0"
+  ]
+}

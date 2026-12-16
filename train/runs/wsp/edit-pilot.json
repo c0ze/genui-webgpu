@@ -1,0 +1,553 @@
+{
+  "fit": 64,
+  "dev": [
+    "train-7000008-0",
+    "train-7000024-0",
+    "train-7000064-0",
+    "train-7000066-0",
+    "train-7000066-1",
+    "train-7000072-0",
+    "train-7000080-0",
+    "train-7000106-0",
+    "train-7000109-0",
+    "train-7000140-0",
+    "train-7000165-0",
+    "train-7000168-0",
+    "train-7000168-1",
+    "train-7000170-0",
+    "train-7000205-0",
+    "train-7000219-0",
+    "train-7000219-1",
+    "train-7000231-0",
+    "train-7000231-1",
+    "train-7000360-0"
+  ],
+  "parameters": 1720574976,
+  "before": {
+    "What is the capital of Japan?": "The capital of Japan is Tokyo.",
+    "What is 17 plus 25?": "17 plus 25 equals **42**.",
+    "Translate \"good morning\" into Spanish.": "Buenos d\u00edas.",
+    "In one sentence, why do leaves look green?": "Leaves look green because they contain chlorophyll, a pigment that absorbs sunlight during photosynthesis, allowing the plant to convert light energy into chemical energy."
+  },
+  "fit_errors": {
+    "layout": [
+      [
+        "timeline -> list",
+        6
+      ],
+      [
+        "table -> list",
+        6
+      ],
+      [
+        "timeline -> table",
+        5
+      ],
+      [
+        "cards -> table",
+        4
+      ],
+      [
+        "cards -> list",
+        3
+      ]
+    ],
+    "style": [
+      [
+        "paper -> editor",
+        11
+      ],
+      [
+        "terminal -> paper",
+        6
+      ],
+      [
+        "editor -> paper",
+        3
+      ],
+      [
+        "paper -> terminal",
+        3
+      ],
+      [
+        "terminal -> editor",
+        2
+      ]
+    ],
+    "primary": [
+      [
+        "author -> message",
+        2
+      ],
+      [
+        "ticket -> customer",
+        1
+      ],
+      [
+        "paid -> customer",
+        1
+      ],
+      [
+        "magnitude -> place",
+        1
+      ],
+      [
+        "info -> name",
+        1
+      ]
+    ],
+    "secondary": [
+      [
+        "quarter -> none",
+        3
+      ],
+      [
+        "code -> in",
+        2
+      ],
+      [
+        "conversion -> none",
+        2
+      ],
+      [
+        "radius -> star",
+        1
+      ],
+      [
+        "dr -> none",
+        1
+      ]
+    ],
+    "badge": [
+      [
+        "none -> target",
+        2
+      ],
+      [
+        "source -> method",
+        1
+      ],
+      [
+        "meta -> verified",
+        1
+      ],
+      [
+        "SELL -> F",
+        1
+      ],
+      [
+        "none -> ts",
+        1
+      ]
+    ],
+    "image": [],
+    "date": [
+      [
+        "created -> none",
+        2
+      ],
+      [
+        "none -> created",
+        1
+      ],
+      [
+        "updated -> none",
+        1
+      ],
+      [
+        "last -> none",
+        1
+      ]
+    ],
+    "sort_by": [
+      [
+        "last -> weekly",
+        2
+      ],
+      [
+        "push -> st",
+        1
+      ],
+      [
+        "created -> days",
+        1
+      ],
+      [
+        "none -> YEAR",
+        1
+      ],
+      [
+        "rec -> none",
+        1
+      ]
+    ],
+    "sort_desc": [
+      [
+        " true ->  false",
+        8
+      ],
+      [
+        " false ->  true",
+        1
+      ]
+    ],
+    "group_by": [
+      [
+        "region -> none",
+        2
+      ],
+      [
+        "package -> none",
+        2
+      ],
+      [
+        "region -> quarter",
+        2
+      ],
+      [
+        "album -> none",
+        2
+      ],
+      [
+        "author -> none",
+        1
+      ]
+    ]
+  },
+  "rows": {
+    "66": "c",
+    "830": " true",
+    "895": " false",
+    "1607": "list",
+    "1778": "work",
+    "2005": "table",
+    "2733": "info",
+    "3094": "author",
+    "3943": "region",
+    "6697": "none",
+    "7120": "created",
+    "8868": "editor",
+    "19166": "paper",
+    "21011": "album",
+    "25024": "cards",
+    "32015": "quarter",
+    "36327": "terminal",
+    "48960": "timeline",
+    "71767": "weekly"
+  },
+  "base": {
+    "acc": 0.7400000095367432,
+    "nll": 3.409341335296631,
+    "slots": {
+      "layout": 0.8500000238418579,
+      "style": 0.699999988079071,
+      "primary": 0.6499999761581421,
+      "secondary": 0.699999988079071,
+      "badge": 0.44999998807907104,
+      "image": 1.0,
+      "date": 1.0,
+      "sort_by": 0.800000011920929,
+      "sort_desc": 0.8500000238418579,
+      "group_by": 0.4000000059604645
+    }
+  },
+  "proxy": [
+    {
+      "reg": 0.01,
+      "gain": 1.0,
+      "acc": 0.7450000047683716,
+      "nll": 3.312227249145508,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.44999998807907104,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.4000000059604645
+      }
+    },
+    {
+      "reg": 0.01,
+      "gain": 2.0,
+      "acc": 0.7450000047683716,
+      "nll": 3.312227249145508,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.44999998807907104,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.4000000059604645
+      }
+    },
+    {
+      "reg": 0.01,
+      "gain": 3.0,
+      "acc": 0.7450000047683716,
+      "nll": 3.312227249145508,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.44999998807907104,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.4000000059604645
+      }
+    },
+    {
+      "reg": 0.01,
+      "gain": 4.0,
+      "acc": 0.7450000047683716,
+      "nll": 3.312227249145508,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.44999998807907104,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.4000000059604645
+      }
+    },
+    {
+      "reg": 0.1,
+      "gain": 1.0,
+      "acc": 0.7450000047683716,
+      "nll": 3.2415401935577393,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.44999998807907104,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.4000000059604645
+      }
+    },
+    {
+      "reg": 0.1,
+      "gain": 2.0,
+      "acc": 0.7450000047683716,
+      "nll": 3.241593837738037,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.44999998807907104,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.4000000059604645
+      }
+    },
+    {
+      "reg": 0.1,
+      "gain": 3.0,
+      "acc": 0.7450000047683716,
+      "nll": 3.241593837738037,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.44999998807907104,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.4000000059604645
+      }
+    },
+    {
+      "reg": 0.1,
+      "gain": 4.0,
+      "acc": 0.7450000047683716,
+      "nll": 3.241593837738037,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.44999998807907104,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.4000000059604645
+      }
+    },
+    {
+      "reg": 1.0,
+      "gain": 1.0,
+      "acc": 0.7599999904632568,
+      "nll": 3.1710128784179688,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.5,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.5
+      }
+    },
+    {
+      "reg": 1.0,
+      "gain": 2.0,
+      "acc": 0.7599999904632568,
+      "nll": 3.127403497695923,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.5,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.5
+      }
+    },
+    {
+      "reg": 1.0,
+      "gain": 3.0,
+      "acc": 0.7599999904632568,
+      "nll": 3.125434160232544,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.5,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.5
+      }
+    },
+    {
+      "reg": 1.0,
+      "gain": 4.0,
+      "acc": 0.7649999856948853,
+      "nll": 3.1262850761413574,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.5,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8999999761581421,
+        "group_by": 0.5
+      }
+    }
+  ],
+  "checked": [
+    {
+      "reg": 0.01,
+      "gain": 1.0,
+      "acc": 0.75,
+      "nll": 3.3048267364501953,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.44999998807907104,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.44999998807907104
+      }
+    },
+    {
+      "reg": 0.1,
+      "gain": 1.0,
+      "acc": 0.75,
+      "nll": 3.235819101333618,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.5,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.4000000059604645
+      }
+    },
+    {
+      "reg": 1.0,
+      "gain": 3.0,
+      "acc": 0.75,
+      "nll": 3.1212310791015625,
+      "slots": {
+        "layout": 0.8500000238418579,
+        "style": 0.75,
+        "primary": 0.6499999761581421,
+        "secondary": 0.699999988079071,
+        "badge": 0.44999998807907104,
+        "image": 1.0,
+        "date": 1.0,
+        "sort_by": 0.800000011920929,
+        "sort_desc": 0.8500000238418579,
+        "group_by": 0.44999998807907104
+      }
+    }
+  ],
+  "selected": {
+    "reg": 1.0,
+    "gain": 3.0,
+    "acc": 0.75,
+    "nll": 3.1212310791015625,
+    "slots": {
+      "layout": 0.8500000238418579,
+      "style": 0.75,
+      "primary": 0.6499999761581421,
+      "secondary": 0.699999988079071,
+      "badge": 0.44999998807907104,
+      "image": 1.0,
+      "date": 1.0,
+      "sort_by": 0.800000011920929,
+      "sort_desc": 0.8500000238418579,
+      "group_by": 0.44999998807907104
+    }
+  },
+  "changed": 38912,
+  "after": {
+    "What is the capital of Japan?": "The capital of Japan is Tokyo.",
+    "What is 17 plus 25?": "17 plus 25 equals **42**.",
+    "Translate \"good morning\" into Spanish.": "Buenos d\u00edas.",
+    "In one sentence, why do leaves look green?": "Leaves look green because they contain chlorophyll, a pigment that absorbs sunlight during photosynthesis, allowing the plant to convert light energy into chemical energy."
+  }
+}
