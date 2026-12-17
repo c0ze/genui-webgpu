@@ -51,6 +51,28 @@ export const SAMPLES = {
     { date: "2026-11-11", version: "0.5.2", summary: "November audit: hashed token stores, upload write-ahead", breaking: true },
     { date: "2026-12-01", version: "0.5.3", summary: "MCP Apps search view", breaking: false },
   ],
+
+  "Architecture FAQ": [
+    { question: "How does XGrammar prevent hallucinated components?", category: "Runtime", read_minutes: 2,
+      answer: "WebLLM compiles the per-dataset JSON schema into a token mask before generation starts. Every layout, design token, and data key slot is an explicit enum, so invalid keys or unknown widgets cannot be emitted." },
+    { question: "Why enforce styles in both the system prompt and the schema?", category: "Design Systems", read_minutes: 3,
+      answer: "Small local models (0.6B–1.7B) can drift under long prose instructions. Compiling host style contracts into schema locks guarantees non-negotiable rules (like sharp corners, surface physics, or forbidden layouts) while leaving unconstrained choices to the model." },
+    { question: "What did GPT-6.3 Astra's Q4 recovery change?", category: "Weights", read_minutes: 4,
+      answer: "Max-abs per-group quantization ignores activation energy imbalance across channels (up to 1,494x in layer 27). Weighted scale search plus Hessian error compensation reduced projection error by 81% in the exact same MLC q4f16_1 format." },
+    { question: "Is any record HTML ever injected into the DOM?", category: "Security", read_minutes: 1,
+      answer: "No. Every record field is written exclusively through textContent, and image sources are validated to http(s) or data:image URLs before creating an img element." },
+    { question: "How do companion panels like KPI strips and filter bars work?", category: "MiniUI", read_minutes: 2,
+      answer: "The model toggles summary_strip and filter_bar and picks a metric_field. The renderer computes live aggregates, proportional meters, search filtering, and facet pills deterministically in the browser." },
+  ],
+
+  "Sprint issue board": [
+    { id: "UI-41", title: "Keyboard navigation in carousel & tabs", status: "Done", priority: "high", owner: "arda", points: 5, area: "MiniUI" },
+    { id: "UI-42", title: "Compile system-prompt style locks into XGrammar", status: "Done", priority: "high", owner: "arda", points: 8, area: "Styles" },
+    { id: "ML-18", title: "Activation-aware Q4 recovery for 1.7B LoRA", status: "In Review", priority: "high", owner: "astra", points: 13, area: "Weights" },
+    { id: "ML-19", title: "Full 102-prompt Colab GPU benchmark for WSP", status: "Blocked", priority: "medium", owner: "astra", points: 8, area: "Weights" },
+    { id: "UI-45", title: "Inline proportional metric bars in data grid", status: "In Progress", priority: "medium", owner: "arda", points: 3, area: "MiniUI" },
+    { id: "UI-46", title: "Re-train 1.7B LoRA on new MiniUI + 6-axis schema", status: "Backlog", priority: "medium", owner: "arda", points: 13, area: "Training" },
+  ],
 };
 
 // Public JSON APIs with CORS, no key. Fetched by the browser, as they are.

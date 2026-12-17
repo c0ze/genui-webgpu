@@ -1,5 +1,6 @@
 """Run from repo root with session.sh active. Use prepare, run, poll, fetch, final."""
 
+import os
 import sys
 import zipfile
 from pathlib import Path
@@ -11,7 +12,7 @@ OUT.mkdir(exist_ok=True, parents=True)
 sys.path.insert(0, str(TRAIN))
 import colab_run as cli
 
-cli.SESSION = "genui-wsp"
+cli.SESSION = os.environ.get("WSP_SESSION", "genui-wsp")
 ROOT = "/content/wsp/"
 
 

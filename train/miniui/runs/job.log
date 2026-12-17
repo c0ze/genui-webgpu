@@ -1,0 +1,67 @@
+ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+datasets 5.0.1 requires huggingface-hub<2.0,>=0.25.0, but you have huggingface-hub 2.7.0 which is incompatible.
+GPU: Tesla T4 VRAM: 15.64
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+/usr/local/lib/python3.13/dist-packages/transformers/modeling_utils.py:3207: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+trainable params: 17,432,576 || all params: 1,738,007,552 || trainable%: 1.0030
+examples 406 max tokens 893
+[transformers] `use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`.
+step 10/102 loss 0.7962 lr 1.99e-04 669s
+step 20/102 loss 0.3775 lr 1.88e-04 1328s
+step 30/102 loss 0.2938 lr 1.69e-04 1944s
+step 40/102 loss 0.2775 lr 1.42e-04 2607s
+step 50/102 loss 0.2360 lr 1.11e-04 3274s
+step 60/102 loss 0.1676 lr 7.91e-05 3895s
+step 70/102 loss 0.1885 lr 4.91e-05 4551s
+step 80/102 loss 0.1758 lr 2.43e-05 5175s
+step 90/102 loss 0.1848 lr 7.46e-06 5840s
+step 100/102 loss 0.1552 lr 2.10e-07 6503s
+step 102/102 loss 0.1775 lr 0.00e+00 6637s
+SAVED lora-miniui-1.7b
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+PACKED MINIUI Q4-RECOVERED OK
+DEQUANT q4rec-miniui-1.7b 311 tensors
+wrote params_shard_0.bin
+wrote params_shard_1.bin
+wrote params_shard_2.bin
+wrote params_shard_3.bin
+wrote params_shard_4.bin
+wrote params_shard_5.bin
+wrote params_shard_6.bin
+wrote params_shard_7.bin
+wrote params_shard_8.bin
+wrote params_shard_9.bin
+wrote params_shard_10.bin
+wrote params_shard_11.bin
+wrote params_shard_12.bin
+wrote params_shard_13.bin
+wrote params_shard_14.bin
+wrote params_shard_15.bin
+wrote params_shard_16.bin
+wrote params_shard_17.bin
+wrote params_shard_18.bin
+wrote params_shard_19.bin
+wrote params_shard_20.bin
+wrote params_shard_21.bin
+wrote params_shard_22.bin
+wrote params_shard_23.bin
+wrote params_shard_24.bin
+wrote params_shard_25.bin
+wrote params_shard_26.bin
+wrote params_shard_27.bin
+wrote params_shard_28.bin
+wrote params_shard_29.bin
+DONE mlc-miniui-stock-1.7b
+DEQUANT q4stock-miniui-1.7b 311 tensors
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+DONE eval-miniui-lora-bf16.jsonl
+DONE eval-miniui-lora-q4rec.jsonl
+DONE eval-miniui-lora-q4stock.jsonl
+DONE eval-miniui-base-1.7b.jsonl
+ALLDONE

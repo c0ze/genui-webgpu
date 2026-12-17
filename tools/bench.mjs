@@ -12,11 +12,15 @@ import { join } from "node:path";
 
 const MODEL = process.argv[2] || "Qwen3-4B-q4f16_1-MLC";
 const OUT = process.argv[3] || "bench-out";
+const LIMIT = process.env.BENCH_LIMIT ? Number(process.env.BENCH_LIMIT) : 0;
+const CONTRACT = process.env.BENCH_CONTRACT || "auto";
 const PROFILE = process.env.GENUI_PROFILE || join(homedir(), ".cache/genui-webgpu/chrome");
 const PORT = 9333;
 const HINTS = {
   "sample:Amiga test matrix": "worst runs first",
   "sample:Beta bug reports": "group by game",
+  "sample:Architecture FAQ": "accordion by category",
+  "sample:Sprint issue board": "kanban by status",
   "api:Star Wars people (SWAPI)": "tallest first, make it look like an old Amiga",
   "api:Weather, hourly (Open-Meteo)": "when will it rain?",
 };
@@ -87,7 +91,9 @@ try {
                         return /Chosen in|failed|Could not/.test(s) ? s : false })()`, 15 * 60 * 1000, "the model");
   console.log(`load + first answer: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
-  const names = await evaluate(`[...document.getElementById("dataset").options].map(o => o.value).filter(v => !v.startsWith("paste:"))`);
+  await evaluate(`const c = document.getElementById("contract"); if (c) { c.value = ${JSON.stringify(CONTRACT)}; c.dispatchEvent(new Event("change")); } true`);
+  let names = await evaluate(`[...document.getElementById("dataset").options].map(o => o.value).filter(v => !v.startsWith("paste:"))`);
+  if (LIMIT > 0) names = names.slice(0, LIMIT);
   const results = [];
   for (const name of names) {
     for (const hint of [null, HINTS[name]].filter((h) => h !== undefined)) {

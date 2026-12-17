@@ -4,5 +4,7 @@ models/
 train/runs/*/adapters.zip
 train/runs/*/lora-*/
 train/runs/*/mlc-*.tar.part*
+train/miniui/runs/*.tar.part*
+train/miniui/runs/*.zip
 train/runs/colab-run.log
 __pycache__/

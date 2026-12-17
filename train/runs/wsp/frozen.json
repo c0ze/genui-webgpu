@@ -1,0 +1,37 @@
+{
+  "wsp": {
+    "reg": 1.0,
+    "gain": 4.0,
+    "acc": 0.7094117403030396,
+    "nll": 3.8765571117401123,
+    "slots": {
+      "layout": 0.6705882549285889,
+      "style": 0.6470588445663452,
+      "primary": 0.7529411911964417,
+      "secondary": 0.43529412150382996,
+      "badge": 0.5176470875740051,
+      "image": 0.9647058844566345,
+      "date": 0.9176470637321472,
+      "sort_by": 0.7411764860153198,
+      "sort_desc": 0.800000011920929,
+      "group_by": 0.6470588445663452
+    }
+  },
+  "recovery": "gptq",
+  "mlc-edit": {
+    "ParamSize": 339,
+    "ParamBytes": 968001536.0,
+    "BitsPerParam": 4.500828151065705
+  },
+  "mlc-1.7b-wsp": {
+    "ParamSize": 339,
+    "ParamBytes": 968001536.0,
+    "BitsPerParam": 4.500828151065705
+  },
+  "q4_sanity": {
+    "What is the capital of Japan?": "The capital of Japan is **Tokyo**.",
+    "What is 17 plus 25?": "17 plus 25 equals 42.",
+    "Translate \"good morning\" into Spanish.": "Buenos d\u00edas.",
+    "In one sentence, why do leaves look green?": "Leaves look green because they contain chlorophyll, a pigment that absorbs sunlight and converts it into energy through the process of photosynthesis."
+  }
+}

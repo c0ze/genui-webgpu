@@ -1,10 +1,12 @@
-// Backend JSON in, a layout out: a small model in the browser (WebLLM on
-// WebGPU) reads a description of the data and fills a layout spec whose
-// schema only allows this page's own components, styles and the data's own
-// keys. data.js cleans the data first; render.js draws the spec.
+// Backend JSON in, interactive MiniUI + enforced Design System out: a small
+// model in the browser (WebLLM on WebGPU) reads a description of the data plus
+// an optional System-Prompt Style Contract, and fills a grammar-constrained
+// MiniUI spec. data.js cleans the data; design-systems.js compiles policy locks;
+// render.js builds interactive components safely with textContent only.
 import { CreateWebWorkerMLCEngine, prebuiltAppConfig } from "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm";
 import { prepare } from "./data.js";
-import { STYLES, renderSpec } from "./render.js";
+import { LAYOUTS, STYLE_CONTRACTS, compilePolicy } from "./design-systems.js";
+import { renderSpec } from "./render.js";
 import { heuristic, layoutSchema, prompt, tidy } from "./spec.js";
 import { BROKEN, SAMPLES, SOURCES } from "./samples.js";
 
@@ -16,19 +18,19 @@ let engine = null;
 let engineModel = null;
 let worker = null;
 
-// The fine-tuned models (train/): our weights, served from this page's models/
-// folder (train/convert.sh), with WebLLM's own prebuilt library for the same base
-// and quantization, since a LoRA merged into the base changes only the weights.
-const FINE_TUNED = ["Qwen3-1.7B", "Qwen3-0.6B"].map((base) => {
+// Fine-tuned & Astra Q4-recovered weights served locally from models/, reusing
+// WebLLM's prebuilt WASM model library for the matching base & quantization.
+const LOCAL_MODELS = [
+  { base: "Qwen3-1.7B", id: "Qwen3-1.7B-miniui-q4rec-q4f16_1-MLC" },
+  { base: "Qwen3-1.7B", id: "Qwen3-1.7B-genui-q4rec-q4f16_1-MLC" },
+  { base: "Qwen3-1.7B", id: "Qwen3-1.7B-genui-q4f16_1-MLC" },
+  { base: "Qwen3-0.6B", id: "Qwen3-0.6B-genui-q4f16_1-MLC" },
+].map(({ base, id }) => {
   const lib = prebuiltAppConfig.model_list.find((m) => m.model_id === `${base}-q4f16_1-MLC`);
-  return { ...lib, model: new URL(`models/${base}-genui-q4f16_1-MLC/`, location.href).href,
-           model_id: `${base}-genui-q4f16_1-MLC` };
+  return { ...lib, model: new URL(`models/${id}/`, location.href).href, model_id: id };
 });
-const appConfig = { ...prebuiltAppConfig, model_list: [...prebuiltAppConfig.model_list, ...FINE_TUNED] };
+const appConfig = { ...prebuiltAppConfig, model_list: [...prebuiltAppConfig.model_list, ...LOCAL_MODELS] };
 
-// Ending the worker frees everything the model held, the GPU device and the
-// grammar compiler's WebAssembly memory with it, even when that memory is
-// already dead (see askModel).
 function dropEngine() {
   if (worker) worker.terminate();
   worker = null; engine = null; engineModel = null;
@@ -47,42 +49,56 @@ async function loadModel(modelId) {
   return engine;
 }
 
-// WebLLM 0.2.88 keeps one grammar compiler per model, with its cache on, so
-// every new schema (every new set of data keys) stays compiled in the worker's
-// WebAssembly memory. After about eleven, the next compile aborts that memory:
-// the call throws GrammarMatcherInitError and every later call hangs. Measured
-// on 2026-12-02 with the 1.7B and 0.6B fine-tunes, headless Chrome 158. The
-// cure is a fresh worker; a reload from the browser's cache takes ~13 s.
 const MODEL_TIMEOUT_MS = 90_000;
 const isDeadWorker = (e) => /GrammarMatcherInitError|Aborted\(|timed out/.test(e && e.message ? e.message : String(e));
 
-async function askModel(desc, rows, hint) {
+async function askModel(desc, rows, hint, policy) {
   const t0 = performance.now();
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error(`no answer: timed out after ${MODEL_TIMEOUT_MS / 1000} s`)), MODEL_TIMEOUT_MS);
   });
   const reply = await Promise.race([timeout, engine.chat.completions.create({
-    messages: prompt(desc, rows, hint),
-    response_format: { type: "json_object", schema: JSON.stringify(layoutSchema(desc)) },
+    messages: prompt(desc, rows, hint, policy),
+    response_format: { type: "json_object", schema: JSON.stringify(layoutSchema(desc, policy)) },
     temperature: 0.2,
-    max_tokens: 400,
+    max_tokens: 512,
     extra_body: { enable_thinking: false },
   })]).finally(() => clearTimeout(timer));
   const ms = performance.now() - t0;
-  // Qwen3 with thinking off still emits an empty <think></think> before the
-  // grammar-constrained JSON (WebLLM 0.2.88); drop it.
   const raw = reply.choices[0].message.content;
   const spec = JSON.parse(raw.replace(/^\s*<think>[\s\S]*?<\/think>\s*/, ""));
   const u = reply.usage || {};
   return { spec, ms, tokens: u.completion_tokens, prompt: u.prompt_tokens, tps: u.extra && u.extra.decode_tokens_per_s };
 }
 
-// ---- page --------------------------------------------------------------------
+// ---- page & policy state ----------------------------------------------------
 
 function setStatus(text) { $("status").textContent = text; }
 
-const fetched = new Map();   // url → parsed JSON, so re-runs do not refetch
+function activePolicy() {
+  return compilePolicy($("contract").value, $("style-prompt").value);
+}
+
+function renderPolicyLocks(policy) {
+  const host = $("contract-locks");
+  host.replaceChildren();
+  if (!policy.summary.length) {
+    const span = document.createElement("span");
+    span.className = "label";
+    span.textContent = "No hard locks (model chooses all 6 design axes & components)";
+    host.appendChild(span);
+    return;
+  }
+  for (const text of policy.summary) {
+    const pill = document.createElement("span");
+    pill.className = "lock-pill";
+    pill.textContent = text;
+    host.appendChild(pill);
+  }
+}
+
+const fetched = new Map();
 async function currentInput() {
   const value = $("dataset").value, at = value.indexOf(":");
   const kind = value.slice(0, at), name = value.slice(at + 1);
@@ -100,54 +116,76 @@ async function currentInput() {
   return fetched.get(url);
 }
 
-let current = null;   // { spec, rows, label } last shown, for the style override
-function show(spec, rows, label) {
-  current = { spec, rows, label };
-  const override = $("style").value;
-  const style = override === "auto" ? spec.style : override;
-  $("spec").textContent = JSON.stringify(spec, null, 2);
-  $("decided-by").textContent = label + (override === "auto" ? "" : ` · style set to ${override}`);
-  renderSpec(spec, rows.slice(0, 60), $("view"), style);
+let current = null;   // { spec, desc, rows, label }
+let runSeq = 0;
+
+function show(spec, desc, rows, label, policy) {
+  current = { spec, desc, rows, label };
+  const layoutOverride = $("layout-override").value;
+  const effectiveSpec = tidy(
+    layoutOverride === "auto" ? spec : { ...spec, layout: layoutOverride },
+    desc,
+    rows,
+    policy,
+  );
+  // If user explicitly forced a layout preview in the dropdown, honor it even over contract locks
+  if (layoutOverride !== "auto") effectiveSpec.layout = layoutOverride;
+
+  $("spec").textContent = JSON.stringify(effectiveSpec, null, 2);
+  const notes = [label];
+  if (policy.id !== "auto") notes.push(`contract: ${policy.presetId}${policy.id.includes("+custom") ? "+custom" : ""}`);
+  if (layoutOverride !== "auto") notes.push(`preview: ${layoutOverride}`);
+  $("decided-by").textContent = notes.join(" · ");
+  renderSpec(effectiveSpec, rows.slice(0, 60), $("view"), policy);
 }
 
 async function run() {
+  const seq = ++runSeq;
   $("source").textContent = "";
+  const policy = activePolicy();
+  renderPolicyLocks(policy);
+
   let prepared;
   try { prepared = prepare(await currentInput()); }
-  catch (e) { setStatus("Could not read that data: " + e.message); $("fixes").textContent = ""; return; }
+  catch (e) { if (seq === runSeq) { setStatus("Could not read that data: " + e.message); $("fixes").textContent = ""; } return; }
+  if (seq !== runSeq) return;
   const { rows, desc, fixes } = prepared;
   if (!rows.length || !desc.length) { setStatus("No rows found in that data."); return; }
   $("fixes").textContent = fixes.length ? "Repaired: " + fixes.join(" · ") : "";
-  show(heuristic(desc, rows.length), rows, "rules (instant)");
-  if (!engine) { setStatus(hasGpu ? "Rules only. Load a model to let it choose." : "No WebGPU here: rules only. Use Chrome or Edge with WebGPU."); return; }
-  setStatus("The model is choosing…");
+
+  show(heuristic(desc, rows, policy), desc, rows, "rules (instant)", policy);
+  if (!engine) {
+    setStatus(hasGpu ? "Rules only (instant MiniUI). Load a model to let WebGPU choose." : "No WebGPU here: rules only. Use Chrome or Edge with WebGPU.");
+    return;
+  }
+
+  setStatus("The model is choosing components & design tokens…");
   try {
     const hint = $("hint").value.trim();
     let r;
-    try { r = await askModel(desc, rows, hint); }
+    try { r = await askModel(desc, rows, hint, policy); }
     catch (e) {
       if (!isDeadWorker(e)) throw e;
-      // Once, with a fresh worker: the data is fine, the worker's memory is not.
       const id = engineModel;
       dropEngine();
       setStatus("The grammar compiler ran out of memory. Reloading the model…");
       await loadModel(id);
       setStatus("The model is choosing…");
-      r = await askModel(desc, rows, hint);
+      r = await askModel(desc, rows, hint, policy);
     }
-    show(tidy(r.spec, desc, rows), rows, engineModel);
+    if (seq !== runSeq) return;
+    show(tidy(r.spec, desc, rows, policy), desc, rows, engineModel, policy);
     setStatus(`Chosen in ${(r.ms / 1000).toFixed(2)} s · ${r.prompt ?? "?"} prompt + ${r.tokens ?? "?"} output tokens` +
               (r.tps ? ` · ${r.tps.toFixed(0)} tok/s` : ""));
   } catch (e) {
+    if (seq !== runSeq) return;
     const msg = e && e.message ? e.message : String(e);
-    // A lost GPU device (driver reset, timeout, another app taking the GPU)
-    // leaves the engine unusable: drop it so the next Load starts clean.
     if (/mapAsync|device (was )?lost|ModelNotLoaded|GPUDevice/i.test(msg)) {
       dropEngine();
       setStatus("The GPU device was lost (driver reset or timeout). The rules' layout stays; load the model again to retry.");
       return;
     }
-    if (isDeadWorker(e)) dropEngine();   // twice in a row: leave it to the next Load
+    if (isDeadWorker(e)) dropEngine();
     setStatus("The model failed: " + msg + " (the rules' layout stays)");
   }
 }
@@ -164,14 +202,49 @@ function group(label, kind, names) {
 async function start() {
   hasGpu = !!(navigator.gpu && (await navigator.gpu.requestAdapter()));
   $("load").disabled = !hasGpu;
+
   group("Samples", "sample", Object.keys(SAMPLES));
   group("Public APIs (fetched live)", "api", Object.keys(SOURCES));
   group("Broken data", "broken", Object.keys(BROKEN));
   group("Your data", "paste", ["Paste JSON, JSON lines or CSV…"]);
-  $("style").appendChild(new Option("Style: model's choice", "auto"));
-  for (const s of STYLES) $("style").appendChild(new Option(`Style: ${s}`, s));
-  $("dataset").addEventListener("change", () => { $("paste").hidden = !$("dataset").value.startsWith("paste:"); run(); });
-  $("style").addEventListener("change", () => current && show(current.spec, current.rows, current.label));
+
+  for (const c of Object.values(STYLE_CONTRACTS)) {
+    $("contract").appendChild(new Option(c.label, c.id));
+  }
+  $("layout-override").appendChild(new Option("Layout: auto", "auto"));
+  for (const l of LAYOUTS) {
+    $("layout-override").appendChild(new Option(`Preview: ${l.replace("_", " ")}`, l));
+  }
+
+  $("toggle-prompt").addEventListener("click", () => {
+    const box = $("style-prompt");
+    box.hidden = !box.hidden;
+    $("toggle-prompt").textContent = box.hidden ? "System prompt rules ▾" : "System prompt rules ▴";
+  });
+
+  let promptTimer = null;
+  $("style-prompt").addEventListener("input", () => {
+    const p = activePolicy();
+    renderPolicyLocks(p);
+    clearTimeout(promptTimer);
+    promptTimer = setTimeout(() => {
+      if (current) show(heuristic(current.desc, current.rows, p), current.desc, current.rows, "rules (live contract)", p);
+    }, 180);
+  });
+
+  $("contract").addEventListener("change", () => {
+    renderPolicyLocks(activePolicy());
+    run();
+  });
+
+  $("layout-override").addEventListener("change", () => {
+    if (current) show(current.spec, current.desc, current.rows, current.label, activePolicy());
+  });
+
+  $("dataset").addEventListener("change", () => {
+    $("paste").hidden = !$("dataset").value.startsWith("paste:");
+    run();
+  });
   $("run").addEventListener("click", run);
   $("hint").addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
   $("load").addEventListener("click", async () => {
@@ -180,6 +253,8 @@ async function start() {
     catch (e) { setStatus("Could not load the model: " + (e && e.message ? e.message : e)); }
     finally { $("load").disabled = false; }
   });
+
+  renderPolicyLocks(activePolicy());
   run();
 }
 
