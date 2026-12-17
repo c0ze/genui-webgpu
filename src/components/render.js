@@ -40,6 +40,8 @@ function button(cls, text) {
 }
 
 const val = (row, k) => (k && k !== NONE ? row?.[k] : undefined);
+// Required primary key lookup: a dataset field literally named "none" is valid as primary.
+const primaryVal = (row, k) => (k && row && Object.prototype.hasOwnProperty.call(row, k) ? row[k] : undefined);
 export const fmt = (v) =>
   typeof v === "boolean" ? (v ? "yes" : "no")
   : typeof v === "number" ? (Number.isInteger(v) ? v.toLocaleString("en") : Number(v.toFixed(2)).toLocaleString("en"))
@@ -228,7 +230,7 @@ function selectable(node, row, c, { keyboard = true } = {}) {
 function panelCard(spec, row, extent, c, opts = {}) {
   const { cls = "mini-panel", showImage = true, compact = false } = opts;
   const box = el("article", cls);
-  const im = showImage && spec.image !== NONE ? img(val(row, spec.image), val(row, spec.primary), "mini-media") : null;
+  const im = showImage && spec.image !== NONE ? img(val(row, spec.image), primaryVal(row, spec.primary), "mini-media") : null;
   if (im) {
     const mediaWrap = el("div", "mini-media-wrap");
     mediaWrap.appendChild(im);
@@ -241,7 +243,7 @@ function panelCard(spec, row, extent, c, opts = {}) {
   if (dt !== undefined && dt !== null && !opts.hideDate) {
     titleWrap.appendChild(el("span", "mini-eyebrow mini-date-tag", fmt(dt)));
   }
-  titleWrap.appendChild(el("strong", "mini-panel-title", fmt(val(row, spec.primary)) || "Untitled"));
+  titleWrap.appendChild(el("strong", "mini-panel-title", fmt(primaryVal(row, spec.primary)) || "Untitled"));
   head.appendChild(titleWrap);
   const badge = val(row, spec.badge);
   if (badge !== undefined && badge !== null) head.appendChild(el("span", "mini-badge", fmt(badge)));
@@ -351,7 +353,7 @@ function renderCarousel(spec, rows, extent, c) {
   const dots = el("div", "mini-carousel-dots");
   const dotBtns = rows.map((row, i) => {
     const b = button("mini-dot");
-    b.title = String(fmt(val(row, spec.primary)) || `Slide ${i + 1}`);
+    b.title = String(fmt(primaryVal(row, spec.primary)) || `Slide ${i + 1}`);
     b.setAttribute("aria-label", `Go to slide ${i + 1}`);
     b.addEventListener("click", () => go(i));
     dots.appendChild(b);
@@ -400,7 +402,7 @@ function renderAccordion(spec, rows, extent, c) {
     const sum = el("summary", "mini-acc-trigger");
     const left = el("div", "mini-acc-left");
     left.appendChild(el("span", "mini-acc-chevron", "▸"));
-    left.appendChild(el("strong", "mini-panel-title", fmt(val(row, spec.primary)) || `Item ${idx + 1}`));
+    left.appendChild(el("strong", "mini-panel-title", fmt(primaryVal(row, spec.primary)) || `Item ${idx + 1}`));
     sum.appendChild(left);
 
     const right = el("div", "mini-acc-right");
@@ -414,7 +416,7 @@ function renderAccordion(spec, rows, extent, c) {
     item.appendChild(sum);
 
     const body = el("div", "mini-acc-body");
-    const im = spec.image !== NONE ? img(val(row, spec.image), val(row, spec.primary), "mini-acc-img") : null;
+    const im = spec.image !== NONE ? img(val(row, spec.image), primaryVal(row, spec.primary), "mini-acc-img") : null;
     if (im) body.appendChild(im);
     const second = val(row, spec.secondary);
     if (second != null && spec.secondary !== spec.primary) body.appendChild(el("p", "mini-copy", fmt(second)));
@@ -533,11 +535,11 @@ function renderSplitPanel(spec, rows, extent, c) {
     nav.appendChild(btns);
     detail.appendChild(nav);
 
-    const im = spec.image !== NONE ? img(val(row, spec.image), val(row, spec.primary), "mini-inspector-img") : null;
+    const im = spec.image !== NONE ? img(val(row, spec.image), primaryVal(row, spec.primary), "mini-inspector-img") : null;
     if (im) detail.appendChild(im);
 
     const head = el("div", "mini-inspector-head");
-    head.appendChild(el("h3", "mini-inspector-title", fmt(val(row, spec.primary)) || "Untitled"));
+    head.appendChild(el("h3", "mini-inspector-title", fmt(primaryVal(row, spec.primary)) || "Untitled"));
     const badge = val(row, spec.badge);
     if (badge != null) head.appendChild(el("span", "mini-badge", fmt(badge)));
     detail.appendChild(head);
@@ -564,7 +566,7 @@ function renderSplitPanel(spec, rows, extent, c) {
     const item = button("mini-master-row");
     item.setAttribute("role", "option");
     const top = el("div", "mini-master-top");
-    top.appendChild(el("strong", null, fmt(val(row, spec.primary)) || `Item ${i + 1}`));
+    top.appendChild(el("strong", null, fmt(primaryVal(row, spec.primary)) || `Item ${i + 1}`));
     const badge = val(row, spec.badge);
     if (badge != null) top.appendChild(el("span", "mini-badge", fmt(badge)));
     item.appendChild(top);
@@ -648,7 +650,7 @@ function renderDataGrid(spec, rows, extent, c) {
     drawer.hidden = false;
     drawer.replaceChildren();
     const top = el("div", "mini-panel-head");
-    top.appendChild(el("strong", "mini-panel-title", fmt(val(row, spec.primary)) || "Row Inspector"));
+    top.appendChild(el("strong", "mini-panel-title", fmt(primaryVal(row, spec.primary)) || "Row Inspector"));
     const close = button("mini-btn mini-btn-sm", "Close");
     close.addEventListener("click", () => { drawer.hidden = true; });
     top.appendChild(close);

@@ -898,6 +898,50 @@ try {
     check("[react] default export is GenUI", R.default === R.GenUI);
   }
 
+  // ---- Re-check regressions: contract clamp on custom engine + primary field named "none" ---
+  {
+    const cardsOnly = core.defineContract({ id: "cards_only", locks: { allowedLayouts: ["cards"] } });
+    const badEngine = {
+      status: "ready",
+      async generate(args) {
+        return { spec: { ...core.heuristic(args.desc, args.rows, args.policy), layout: "carousel", title: "Rogue Carousel" }, cached: false, ms: 5 };
+      },
+    };
+    const g = document.createElement("gen-ui");
+    g.policy = cardsOnly;
+    g.engine = badEngine;
+    g.data = cleanRows;
+    stage.appendChild(g);
+    await until(() => g.specSource === "model");
+    check("[recheck] custom engine forbidden layout is clamped to cards-only contract", g.spec?.layout === "cards" && !g.shadowRoot.querySelector(".mini-carousel"), g.spec?.layout);
+    g.remove();
+
+    const noneRows = [{ none: "Alpha Value", score: 10 }, { none: "Beta Value", score: 20 }];
+    const noneBox = document.createElement("div");
+    stage.appendChild(noneBox);
+    renderSpec({
+      layout: "cards",
+      design: core.DEFAULT_DESIGN,
+      summary_strip: false,
+      filter_bar: false,
+      title: "Literal None Field",
+      primary: "none",
+      secondary: "none",
+      badge: "none",
+      image: "none",
+      date: "none",
+      metric_field: "score",
+      columns: ["none", "score"],
+      sort_by: "none",
+      sort_desc: false,
+      group_by: "none",
+      reason: "test",
+    }, noneRows, noneBox);
+    const titles = [...noneBox.querySelectorAll(".mini-panel-title")].map((n) => n.textContent);
+    check("[recheck] primary field literally named 'none' renders its real value", titles[0] === "Alpha Value" && titles[1] === "Beta Value", JSON.stringify(titles));
+    noneBox.remove();
+  }
+
   await sleep(50);
   check("no script ever ran from record data", window.__xss === undefined, window.__xss);
   report();

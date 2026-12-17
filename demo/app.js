@@ -302,8 +302,10 @@ async function initModels() {
   }
   sel.value = await engine.defaultModel();
   // peekCache() looks up specs for engine.options.model before anything is
-  // loaded, so keep it on the selected model from the start.
+  // loaded, so keep it on the selected model from the start and re-check the
+  // warm IndexedDB cache immediately on first paint.
   engine.options.model = sel.value || null;
+  if (!engine.ready && engine.options.model) view.refresh();
   $("load").disabled = !hasGpu;
   $("model-status").textContent = hasGpu
     ? "WebGPU found. Rules draw instantly; load a model to let it choose. The first download is cached by the browser."

@@ -1043,3 +1043,74 @@ describe("SharedWorker host: URL trust and config drift (P1)", () => {
     assert.deepEqual(log.imports, []);
   });
 });
+
+describe("re-check regressions (reload dispose, switch cache, build hash)", () => {
+  const desc = [
+    { key: "title", kind: "short text", distinct: 2, filled: 2, sample: "Alpha" },
+    { key: "score", kind: "number", distinct: 2, filled: 2, sample: "10" },
+  ];
+  const rows = [{ title: "Alpha", score: 10 }, { title: "Beta", score: 20 }];
+
+  test("dispose() inside reload onProgress never resurrects the worker", async () => {
+    let loads = 0;
+    const engine = createEngine({
+      model: "Qwen3-4B-q4f16_1-MLC",
+      cache: null,
+      core: mockCore(),
+      onProgress(rep) {
+        if (rep && /Reloading/.test(rep.text || "")) engine.dispose();
+      },
+      backend: () => ({
+        kind: "fake",
+        async load() { loads++; },
+        async complete() { throw new Error("GrammarMatcherInitError: Aborted()"); },
+        dispose() {},
+      }),
+    });
+    await engine.load("Qwen3-4B-q4f16_1-MLC");
+    assert.equal(loads, 1);
+    const res = await engine.generate({ desc, rows });
+    assert.equal(res.source, "rules");
+    assert.equal(engine.ready, false);
+    assert.equal(loads, 1, "must not start a second load after dispose() in reload progress");
+  });
+
+  test("load(B) followed by generate() does not serve A's stale cached spec", async () => {
+    const cache = new SpecCache({ memoryOnly: true });
+    let loaded = null;
+    const engine = createEngine({
+      model: "model-a",
+      cache,
+      core: mockCore(),
+      backend: () => ({
+        kind: "fake",
+        async load(id) {
+          await new Promise((r) => setTimeout(r, 15));
+          loaded = id;
+        },
+        async complete() {
+          return {
+            choices: [{ message: { content: JSON.stringify({ layout: "cards", primary: "f0", columns: ["f0", "f1"], title: `from-${loaded}` }) } }],
+            usage: { completion_tokens: 10 },
+          };
+        },
+        dispose() {},
+      }),
+    });
+    await engine.load("model-a");
+    const first = await engine.generate({ desc, rows });
+    assert.equal(first.spec.title, "from-model-a");
+    const switchP = engine.load("model-b");
+    const second = await engine.generate({ desc, rows });
+    await switchP;
+    assert.equal(second.source, "model-b");
+    assert.equal(second.spec.title, "from-model-b");
+  });
+
+  test("explicit appConfig still distinguishes different webllmUrl builds in configHashFor", () => {
+    const appConfig = { model_list: [{ model_id: "m1", model: "https://w.example/m1/" }] };
+    const e1 = createEngine({ appConfig, webllmUrl: "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm", cache: null });
+    const e2 = createEngine({ appConfig, webllmUrl: "https://esm.sh/@mlc-ai/web-llm@0.2.89", cache: null });
+    assert.notEqual(e1.configHashFor("m1"), e2.configHashFor("m1"));
+  });
+});

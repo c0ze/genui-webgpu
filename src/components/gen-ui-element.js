@@ -11,7 +11,7 @@
 // Properties: data, actions, registry, engine, policy, onSelect, onAction
 // Events (bubbling, composed): genui:spec, genui:select, genui:action,
 //             genui:status, genui:error
-import { ContractError, compilePolicy, heuristic, layoutChoices, prepare } from "../core/index.js";
+import { ContractError, compilePolicy, heuristic, layoutChoices, prepare, tidy } from "../core/index.js";
 import { LAYOUTS, renderSpec } from "./render.js";
 
 const ATTRIBUTES = ["src", "contract", "custom-prompt", "hint", "model", "layout", "schema-mode", "auto-load", "no-shadow"];
@@ -373,7 +373,7 @@ export class GenUIElement extends Base {
         if (engine && typeof engine.peekCache === "function") {
           const hit = await engine.peekCache({ desc, rows, hint, policy, registry, schemaMode });
           if (!stale() && hit?.spec) {
-            const spec = this.#forceLayout(hit.spec);
+            const spec = this.#forceLayout(tidy(hit.spec, desc, rows, policy, { registry }));
             this.#show(spec, "cache", statusFor(hit));
             this.#emit("genui:spec", { spec, source: "cache", cached: true, ms: 0, raw: hit.model || hit.source });
           }
@@ -397,7 +397,7 @@ export class GenUIElement extends Base {
       const res = await engine.generate({ desc, rows, hint, policy, registry, schemaMode });
       if (stale()) return;
       if (!res || !res.spec || typeof res.spec !== "object") throw new Error("engine returned no spec");
-      const spec = this.#forceLayout(res.spec);
+      const spec = this.#forceLayout(tidy(res.spec, desc, rows, policy, { registry }));
       const specSource = res.source === "rules" ? "rules" : res.cached ? "cache" : "model";
       this.#show(spec, specSource, statusFor(res));
       this.#emit("genui:spec", {

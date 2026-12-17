@@ -204,21 +204,33 @@ export class DedicatedWorkerBackend {
     this.allowUntrusted = allowUntrusted;
     this.worker = null;
     this.engine = null;
+    this.disposed = false;
   }
 
   async load(modelId, appConfig, onProgress) {
     const webllm = await import(this.webllmUrl);
+    if (this.disposed) throw abortError("worker load cancelled: backend was disposed");
     const url = new URL(this.workerUrl);
     url.searchParams.set("webllm", this.webllmUrl);
     if (this.allowUntrusted) url.searchParams.set("trust", "any");
-    this.worker = new Worker(url, { type: "module" });
+    const worker = new Worker(url, { type: "module" });
+    if (this.disposed) {
+      worker.terminate();
+      throw abortError("worker load cancelled: backend was disposed");
+    }
+    this.worker = worker;
     const failed = new Promise((_, reject) => {
-      this.worker.addEventListener("error", (e) => reject(new Error(`worker failed: ${e.message || "script error"}`)), { once: true });
+      worker.addEventListener("error", (e) => reject(new Error(`worker failed: ${e.message || "script error"}`)), { once: true });
     });
-    this.engine = await Promise.race([
-      webllm.CreateWebWorkerMLCEngine(this.worker, modelId, { appConfig, initProgressCallback: onProgress }),
+    const engine = await Promise.race([
+      webllm.CreateWebWorkerMLCEngine(worker, modelId, { appConfig, initProgressCallback: onProgress }),
       failed,
     ]);
+    if (this.disposed) {
+      this.dispose();
+      throw abortError("worker load cancelled: backend was disposed");
+    }
+    this.engine = engine;
   }
 
   complete(request) {
@@ -227,6 +239,7 @@ export class DedicatedWorkerBackend {
   }
 
   dispose() {
+    this.disposed = true;
     if (this.worker) this.worker.terminate();
     this.worker = null;
     this.engine = null;
@@ -541,7 +554,10 @@ export class GenUIEngine extends BaseTarget {
    */
   configHashFor(modelId) {
     if (!modelId) return "";
-    if (this.options.appConfig) return modelConfigHash(this.options.appConfig, modelId);
+    if (this.options.appConfig) {
+      const base = modelConfigHash(this.options.appConfig, modelId);
+      return modelConfigHash({ model_list: [{ model_id: modelId, base, webllm: String(this.options.webllmUrl) }] }, modelId);
+    }
     if (this.options.backend) return modelConfigHash(null, modelId);
     const d = this.descriptor(modelId);
     const entry = { model_id: modelId, webllm: String(this.options.webllmUrl) };
@@ -715,6 +731,7 @@ export class GenUIEngine extends BaseTarget {
     if (ctx.epoch !== this._epoch) throw stale();
     this._teardown();
     this.progress({ progress: 0, text: `Reloading ${ctx.modelId} (${reason})…` });
+    if (ctx.epoch !== this._epoch) throw stale();
     await this._doLoad(ctx.modelId, { as: this.requestedModel || ctx.modelId });
   }
 
@@ -879,6 +896,11 @@ export class GenUIEngine extends BaseTarget {
     rows = Array.isArray(rows) ? rows : [];
     const core = await this.core();
     ({ policy, registry } = this._defaults(core, policy, registry));
+    // If a model load/switch is in flight, wait for it so cache lookup and
+    // execution resolve against the newly requested model rather than a stale one.
+    if (this._loading) {
+      await this._loading.catch(() => {});
+    }
     const modelId = this.ready ? this.modelId : (this.options.model || null);
     const mode = this.resolveSchemaMode(modelId, schemaMode);
     const base = this._keyBase(core, { desc, hint, policy, registry });
