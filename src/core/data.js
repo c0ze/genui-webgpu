@@ -25,26 +25,45 @@ export function parseLoose(text, fixes) {
       .replace(/,\s*([}\]])/g, "$1");
     try { const v = JSON.parse(repaired); fixes.push("repaired loose JSON (comments, quotes, trailing commas)"); return v; } catch {}
   }
-  // CSV/TSV with a header line.
+  // CSV/TSV with a header line. Quoted cells may hold separators, doubled
+  // quotes and line breaks.
   if (lines.length > 1) {
     const sep = (lines[0].match(/\t/g) || []).length > (lines[0].match(/,/g) || []).length ? "\t" : ",";
-    const cells = (line) => {
-      const out = []; let cur = "", q = false;
-      for (let i = 0; i < line.length; i++) {
-        const c = line[i];
-        if (q) { if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
-        else if (c === '"') q = true; else if (c === sep) { out.push(cur); cur = ""; } else cur += c;
-      }
-      out.push(cur);
-      return out.map((s) => s.trim());
-    };
-    const head = cells(lines[0]);
-    if (head.length > 1) {
+    const records = csvRecords(t, sep);
+    const head = records[0] || [];
+    if (head.length > 1 && records.length > 1) {
       fixes.push(`read CSV with ${head.length} columns`);
-      return lines.slice(1).map((l) => Object.fromEntries(cells(l).map((v, i) => [head[i] || `col${i + 1}`, v])));
+      return records.slice(1).map((cells) => Object.fromEntries(cells.map((v, i) => [head[i] || `col${i + 1}`, v])));
     }
   }
   throw new Error("not JSON, JSON lines or CSV");
+}
+
+// Split CSV/TSV text into records of trimmed cells. The quote state carries
+// across line breaks, so a quoted cell can span lines. Blank lines are skipped.
+export function csvRecords(text, sep = ",") {
+  const records = [];
+  let row = [], cur = "", q = false, quoted = false;
+  const endCell = () => { row.push(quoted ? cur : cur.trim()); cur = ""; quoted = false; };
+  const endRow = () => {
+    endCell();
+    if (row.some((c) => c.trim() !== "")) records.push(row.map((c) => c.trim()));
+    row = [];
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') q = false;
+      else cur += c;
+    } else if (c === '"') { q = true; quoted = true; }
+    else if (c === sep) endCell();
+    else if (c === "\r" && text[i + 1] === "\n") { endRow(); i++; }
+    else if (c === "\n" || c === "\r") endRow();
+    else cur += c;
+  }
+  endRow();
+  return records;
 }
 
 // ---- value → rows: find the list, or zip columns into rows --------------------
@@ -225,6 +244,7 @@ export function cardinalityBucket(d) {
 // shape share a signature even when their values differ, so a cached spec can
 // be reused. Samples and exact counts are left out on purpose.
 export function schemaSignature(desc) {
-  const canon = (desc || []).map((d) => `${d.key}\u0001${d.kind}\u0001${cardinalityBucket(d)}`).join("\u0002");
+  // JSON tuples: no key or kind can forge a delimiter and collide with another shape.
+  const canon = JSON.stringify((desc || []).map((d) => [String(d.key), d.kind, cardinalityBucket(d)]));
   return `sig_${hashString(canon)}`;
 }

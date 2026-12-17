@@ -31,6 +31,16 @@ export const SLOT_IDS = Object.freeze(Array.from({ length: MAX_SLOTS }, (_, i) =
 export const SCHEMA_MODES = Object.freeze(["positional", "exact"]);
 export { LAYOUTS, AESTHETICS as STYLES };
 
+// A style contract whose layout locks leave nothing this dataset can use. A
+// RangeError, so `instanceof RangeError` catches it too.
+export class ContractError extends RangeError {
+  constructor(message, details = {}) {
+    super(message);
+    this.name = "ContractError";
+    Object.assign(this, details);
+  }
+}
+
 // Marks a spec whose fields already hold real keys, so decoding twice is a no-op.
 const DECODED = Symbol.for("miniui-gen.decoded");
 
@@ -86,18 +96,24 @@ export function layoutChoices(desc, policy = null, opts = {}) {
         : (typeof registry.availableFor === "function" ? registry.availableFor(desc || [], opts.rows) : [])
       ).filter((n) => !LAYOUTS.includes(n))
     : [];
-  let layouts = [...builtins, ...customs];
+  const eligible = [...builtins, ...customs];
 
+  // Hard locks are hard: both apply, always. An empty result is an error, never
+  // a silent fallback to layouts the contract did not allow.
   const locks = policy?.locks || {};
-  if (locks.allowedLayouts?.length) {
-    const narrowed = layouts.filter((l) => locks.allowedLayouts.includes(l));
-    if (narrowed.length) layouts = narrowed;
+  const allowed = locks.allowedLayouts?.length ? locks.allowedLayouts : null;
+  const forbidden = locks.forbiddenLayouts?.length ? locks.forbiddenLayouts : [];
+  const layouts = eligible.filter((l) => (!allowed || allowed.includes(l)) && !forbidden.includes(l));
+  if (!layouts.length) {
+    const parts = [`eligible for this data: ${eligible.join(", ") || "none"}`];
+    if (allowed) parts.push(`allowed: ${allowed.join(", ")}`);
+    if (forbidden.length) parts.push(`forbidden: ${forbidden.join(", ")}`);
+    throw new ContractError(
+      `Style contract${policy?.id ? ` "${policy.id}"` : ""} leaves no eligible layouts for this dataset (${parts.join("; ")})`,
+      { eligible, allowedLayouts: allowed ? [...allowed] : [], forbiddenLayouts: [...forbidden] },
+    );
   }
-  if (locks.forbiddenLayouts?.length) {
-    const filtered = layouts.filter((l) => !locks.forbiddenLayouts.includes(l));
-    if (filtered.length) layouts = filtered;
-  }
-  return layouts.length ? layouts : ["cards"];
+  return layouts;
 }
 
 // ---- positional slots ↔ real keys ------------------------------------------------------
@@ -126,7 +142,7 @@ function repairFields(out, desc) {
   for (const f of OPTIONAL_FIELDS) if (!fits(f, out[f])) out[f] = NONE;
   const cols = Array.isArray(out.columns) ? out.columns.filter((k) => typeof k === "string" && byKey.has(k)) : [];
   out.columns = [...new Set(cols)].slice(0, 6);
-  if (!out.columns.length && out.primary !== NONE) out.columns = [out.primary];
+  if (!out.columns.length && byKey.has(out.primary)) out.columns = [out.primary];
   return out;
 }
 
@@ -141,10 +157,13 @@ export function decodePositional(spec, desc) {
   const d = desc || [];
   const { slotToKey } = encodePositional(d);
   const realKeys = new Set(d.map((x) => x.key));
+  // A slot id always decodes to its field, even a field literally named
+  // "none"; only a literal "none" from the model means "no field".
   const map = (v) => {
-    if (v === NONE || v == null) return NONE;
+    if (v == null) return NONE;
     if (typeof v !== "string") return undefined;
     if (Object.hasOwn(slotToKey, v)) return slotToKey[v];
+    if (v === NONE) return NONE;
     return realKeys.has(v) ? v : undefined;
   };
   const out = { ...spec };
@@ -157,12 +176,19 @@ export function decodePositional(spec, desc) {
 
 // Real keys → slot ids (the inverse of decodePositional): for turning stored
 // or training specs into what a positional-mode model emits.
+// `primary` and `columns` always name a field, so there "none" is the real key
+// of a field called "none" when the data has one; in optional fields it means
+// "no field".
 export function toPositional(spec, desc) {
   const { keyToSlot } = encodePositional(desc);
-  const map = (v) => (v === NONE || v == null ? NONE : Object.hasOwn(keyToSlot, v) ? keyToSlot[v] : NONE);
+  const map = (v, required) => {
+    if (v == null) return NONE;
+    if (v === NONE && !required) return NONE;
+    return Object.hasOwn(keyToSlot, v) ? keyToSlot[v] : NONE;
+  };
   const out = { ...spec };
-  for (const f of KEY_FIELDS) if (f in out) out[f] = map(out[f]);
-  if (Array.isArray(out.columns)) out.columns = out.columns.map(map).filter((s) => s !== NONE);
+  for (const f of KEY_FIELDS) if (f in out) out[f] = map(out[f], f === "primary");
+  if (Array.isArray(out.columns)) out.columns = out.columns.map((v) => map(v, true)).filter((s) => s !== NONE);
   return out;
 }
 
@@ -192,6 +218,11 @@ export function layoutSchema(desc, policy = null, opts = {}) {
     columnItems = { type: "string", enum: keysOf(() => true) };
   }
 
+  // The positional schema offers layouts whatever the data, so it stays the
+  // same for every dataset; still refuse a contract this dataset cannot meet.
+  const layoutEnum = layoutChoices(d, p, { schemaMode: mode, registry: opts.registry, rows: opts.rows });
+  if (mode === "positional" && d.length) layoutChoices(d, p, { schemaMode: "exact", registry: opts.registry, rows: opts.rows });
+
   const summaryProp =
     typeof locks.summary_strip === "boolean"
       ? { type: "boolean", enum: [locks.summary_strip] }
@@ -204,7 +235,7 @@ export function layoutSchema(desc, policy = null, opts = {}) {
   return {
     type: "object",
     properties: {
-      layout: { type: "string", enum: layoutChoices(d, p, { schemaMode: mode, registry: opts.registry, rows: opts.rows }) },
+      layout: { type: "string", enum: layoutEnum },
       design: {
         type: "object",
         properties: {
@@ -277,12 +308,13 @@ export function prompt(desc, rows, hint, policy = null, opts = {}) {
     shown.some((d) => /^(f|col|field)_?\d+$/i.test(d.key)) && "Field names are codes: judge each field by its example value.",
   ].filter(Boolean).join(" ");
 
-  // Custom components this data qualifies for, minus any the contract rules out.
+  // Custom components this data qualifies for, minus any the contract rules
+  // out. layoutChoices() also refuses a contract this data cannot meet.
   const registry = opts.registry || null;
+  const rowList = Array.isArray(rows) ? rows : undefined;
+  const allowed = new Set(layoutChoices(shown, p, { schemaMode: "exact", registry, rows: rowList }));
   let custom = "";
   if (registry && typeof registry.availableFor === "function") {
-    const rowList = Array.isArray(rows) ? rows : undefined;
-    const allowed = new Set(layoutChoices(shown, p, { schemaMode: "exact", registry, rows: rowList }));
     const lines = registry.availableFor(shown, rowList)
       .filter((name) => allowed.has(name) && !LAYOUTS.includes(name))
       .map((name) => `- ${name}: ${registry.get(name).description} (custom)`);
@@ -388,7 +420,12 @@ export function tidy(spec, desc, rows, policy = null, opts = {}) {
   if ((out.layout === "tabs" || out.layout === "kanban") && out.group_by === NONE) {
     const cat = d.find((x) => isCategoryKind(x) && x.distinct >= 2 && x.distinct <= 8 && !unique.has(x.key));
     if (cat) out.group_by = cat.key;
-    else out.layout = allowed.find((l) => l !== "tabs" && l !== "kanban") || "cards";
+    else {
+      // Another layout the contract allows; if there is none, keep this one
+      // (it renders as a single group) rather than break the contract.
+      const other = allowed.find((l) => l !== "tabs" && l !== "kanban");
+      if (other) out.layout = other;
+    }
   }
 
   if (typeof out.title !== "string") out.title = "Interactive View";

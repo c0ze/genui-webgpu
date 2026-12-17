@@ -11,7 +11,7 @@
 // Properties: data, actions, registry, engine, policy, onSelect, onAction
 // Events (bubbling, composed): genui:spec, genui:select, genui:action,
 //             genui:status, genui:error
-import { compilePolicy, heuristic, prepare } from "../core/index.js";
+import { ContractError, compilePolicy, heuristic, layoutChoices, prepare } from "../core/index.js";
 import { LAYOUTS, renderSpec } from "./render.js";
 
 const ATTRIBUTES = ["src", "contract", "custom-prompt", "hint", "model", "layout", "schema-mode", "auto-load", "no-shadow"];
@@ -51,13 +51,33 @@ function engineState(engine) {
   return typeof s === "string" ? s : "unknown";
 }
 
+// Can the engine answer without a local model (a remote fallback is set)?
+function hasRemoteFallback(engine) {
+  if (!engine) return false;
+  if (engine.hasRemoteFallback === true) return true;
+  return typeof engine.options?.remoteFallback === "function" || typeof engine.remoteFallback === "function";
+}
+
 function loadEngine(engine, model) {
   if (typeof engine.load !== "function") return Promise.resolve();
   let p = engineLoads.get(engine);
+  // A finished load is only worth reusing while the engine is still loaded: a
+  // disposed or failed engine must be able to load again.
+  if (p && p.settled) {
+    const state = engineState(engine);
+    if (state !== "ready" && state !== "loading") {
+      engineLoads.delete(engine);
+      p = null;
+    }
+  }
   if (!p || (model && p.model !== model)) {
-    p = Promise.resolve(engine.load(model));
+    const load = Promise.resolve().then(() => engine.load(model));
+    p = load.then(
+      (v) => { p.settled = true; return v; },
+      (err) => { if (engineLoads.get(engine) === p) engineLoads.delete(engine); throw err; },
+    );
     p.model = model;
-    p.catch(() => engineLoads.delete(engine));
+    p.settled = false;
     engineLoads.set(engine, p);
   }
   return p;
@@ -320,19 +340,33 @@ export class GenUIElement extends Base {
         return;
       }
 
-      if (level >= POLICY || !this.#activePolicy) this.#activePolicy = this.#compilePolicy();
-      const policy = this.#activePolicy;
       const registry = this.#registry;
       const engine = this.#engine;
       const hint = this.getAttribute("hint") || "";
       const schemaMode = this.getAttribute("schema-mode") || undefined;
       const state = engineState(engine);
-      const willAsk = !!engine && (state === "ready" || this.hasAttribute("auto-load"));
+      const autoLoad = this.hasAttribute("auto-load");
+      const remote = hasRemoteFallback(engine);
+      const willAsk = !!engine && (state === "ready" || autoLoad || remote);
 
-      // Frame 1: instant rules, never blocked on a model.
-      const rulesSpec = this.#forceLayout(heuristic(desc, rows, policy, { registry }));
+      // A contract the data (or the layout pin) cannot meet is an error state,
+      // never a silent fallback to layouts the contract did not allow.
+      let policy, rulesSpec;
+      try {
+        if (level >= POLICY || !this.#activePolicy) this.#activePolicy = this.#compilePolicy(desc, rows);
+        policy = this.#activePolicy;
+        // Frame 1: instant rules, never blocked on a model.
+        rulesSpec = this.#forceLayout(heuristic(desc, rows, policy, { registry }));
+      } catch (error) {
+        this.#activePolicy = null;
+        this.#spec = null;
+        throw error;
+      }
+      const askText = state === "ready" ? "rules · upgrading…"
+        : autoLoad ? "rules · loading model…"
+        : "rules · asking remote…";
       this.#show(rulesSpec, "rules", willAsk
-        ? { state: "upgrading", text: state === "ready" ? "rules · upgrading…" : "rules · loading model…" }
+        ? { state: "upgrading", text: askText }
         : { state: "rules", text: engine ? "rules · model idle" : "rules" });
       this.#emit("genui:spec", { spec: rulesSpec, source: "rules", cached: false, ms: 0 });
       if (!willAsk) {
@@ -347,10 +381,17 @@ export class GenUIElement extends Base {
         return;
       }
 
-      if (state !== "ready") {
-        await loadEngine(engine, this.getAttribute("model") || undefined);
+      if (state !== "ready" && autoLoad) {
+        try {
+          await loadEngine(engine, this.getAttribute("model") || undefined);
+        } catch (error) {
+          // No WebGPU (or the load failed): a remote fallback can still answer.
+          if (!remote) throw error;
+          if (stale()) return;
+          this.#emit("genui:error", { error, phase: "load" });
+        }
         if (stale()) return;
-        this.#setStatus({ state: "upgrading", text: "rules · upgrading…" });
+        this.#setStatus({ state: "upgrading", text: engineState(engine) === "ready" ? "rules · upgrading…" : "rules · asking remote…" });
       }
 
       const res = await engine.generate({ desc, rows, hint, policy, registry, schemaMode });
@@ -370,9 +411,12 @@ export class GenUIElement extends Base {
       });
     } catch (error) {
       if (stale()) return;
-      this.#setStatus({ state: "error", text: this.#spec ? "rules · model failed" : "error" });
-      if (!this.#spec) this.#showState("mini-error", "Could not build this view", error?.message || String(error));
-      this.#emit("genui:error", { error, phase: this.#spec ? "generate" : "prepare" });
+      const contract = error instanceof ContractError || error?.name === "ContractError";
+      this.#setStatus({ state: "error", text: this.#spec ? "rules · model failed" : contract ? "contract error" : "error" });
+      if (!this.#spec) {
+        this.#showState("mini-error", contract ? "This style contract cannot show this data" : "Could not build this view", error?.message || String(error));
+      }
+      this.#emit("genui:error", { error, phase: contract ? "contract" : this.#spec ? "generate" : "prepare" });
     } finally {
       if (!stale()) this.#busy = false;
     }
@@ -397,25 +441,39 @@ export class GenUIElement extends Base {
     return input;
   }
 
-  #compilePolicy() {
+  // The contract's policy, with a `layout` pin applied. A pin the contract
+  // forbids (or leaves out of its allowed layouts) is a contract error, not an
+  // override. A built-in pin the data can use becomes a schema lock, so rules
+  // and model both obey it; any other pin is forced onto the spec afterwards.
+  #compilePolicy(desc, rows) {
     let policy = this.#policy || compilePolicy(this.getAttribute("contract") || "auto", this.getAttribute("custom-prompt") || "");
     const layout = this.getAttribute("layout");
-    // A built-in layout pin becomes a schema lock, so rules and model both obey it.
-    if (layout && LAYOUTS.includes(layout)) {
-      const locks = policy.locks || {};
-      policy = {
-        ...policy,
-        locks: {
-          ...locks,
-          allowedLayouts: [layout],
-          forbiddenLayouts: (locks.forbiddenLayouts || []).filter((l) => l !== layout),
-        },
-      };
+    if (!layout) return policy;
+    this.#checkPin(policy, layout);
+    if (LAYOUTS.includes(layout)) {
+      const eligible = layoutChoices(desc, policy, { schemaMode: "exact", registry: this.#registry, rows });
+      if (eligible.includes(layout)) {
+        policy = { ...policy, locks: { ...(policy.locks || {}), allowedLayouts: [layout] } };
+      }
     }
     return policy;
   }
 
-  // A pinned layout always wins; custom registry layouts are forced here.
+  #checkPin(policy, layout) {
+    const locks = policy?.locks || {};
+    const forbidden = locks.forbiddenLayouts || [];
+    const allowed = locks.allowedLayouts || [];
+    if (forbidden.includes(layout) || (allowed.length && !allowed.includes(layout))) {
+      throw new ContractError(
+        `layout="${layout}" is ${forbidden.includes(layout) ? "forbidden by" : "not allowed by"} the style contract` +
+          `${policy?.id ? ` "${policy.id}"` : ""}`,
+        { layout, allowedLayouts: [...allowed], forbiddenLayouts: [...forbidden] },
+      );
+    }
+  }
+
+  // A pinned layout wins over the model and the data, never over the contract
+  // (#compilePolicy already rejected a pin the contract rules out).
   #forceLayout(spec) {
     const layout = this.getAttribute("layout");
     if (!layout || spec.layout === layout) return spec;

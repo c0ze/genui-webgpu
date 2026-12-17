@@ -15,11 +15,33 @@ const { createElement, forwardRef, useCallback, useEffect, useImperativeHandle, 
 export const DEFAULT_TAG = "gen-ui";
 
 // Properties set on the element (as JS properties, never attributes, so
-// objects and functions pass through intact).
+// objects and functions pass through intact). An object `contract` (e.g. a
+// defineContract() result) is assigned to the element's `policy` property.
 export const GENUI_PROPS = Object.freeze([
   "data", "src", "contract", "customPrompt", "hint", "model", "layout",
-  "schemaMode", "actions", "registry", "engine",
+  "schemaMode", "actions", "registry", "engine", "policy",
 ]);
+
+// What a property goes back to when its prop is removed. The attribute
+// mirrors (src, contract, …) take null, which removes the attribute.
+const PROP_DEFAULTS = Object.freeze({
+  data: undefined, src: null, contract: null, customPrompt: null, hint: null, model: null, layout: null,
+  schemaMode: null, actions: [], registry: null, engine: null, policy: null,
+});
+
+const isDefined = (tagName) => typeof customElements !== "undefined" && !!customElements.get(tagName);
+
+// The properties to put on the element for these options.
+function elementProps(options) {
+  const out = {};
+  for (const p of GENUI_PROPS) out[p] = options[p];
+  const c = options.contract;
+  if (c !== null && typeof c === "object") {
+    out.contract = undefined;
+    if (out.policy === undefined) out.policy = c;
+  }
+  return out;
+}
 
 // Callback prop → DOM events the element dispatches. Both the namespaced and
 // the bare names are listened to; a detail object seen once is not replayed.
@@ -52,7 +74,9 @@ export function useGenUI(options = {}) {
   const tagName = options.tagName || DEFAULT_TAG;
   const [element, setElement] = useState(null);
   const ref = useCallback((node) => setElement(node), []);
-  const [ready, setReady] = useState(() => typeof customElements !== "undefined" && !!customElements.get(tagName));
+  // Readiness is per tag: switching tagName waits for (and defines) the new one.
+  const [readyTag, setReadyTag] = useState(() => (isDefined(tagName) ? tagName : null));
+  const ready = readyTag === tagName || isDefined(tagName);
   const [spec, setSpec] = useState(null);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
@@ -61,24 +85,37 @@ export function useGenUI(options = {}) {
   latest.current = options;
 
   useEffect(() => {
-    if (ready) return undefined;
+    if (ready) {
+      if (readyTag !== tagName) setReadyTag(tagName);
+      return undefined;
+    }
     let live = true;
     ensureGenUIElement(tagName).then(
-      (ok) => { if (live && ok) setReady(true); },
+      (ok) => { if (live && ok) setReadyTag(tagName); },
       (err) => { if (live) setError(err); },
     );
     return () => { live = false; };
-  }, [tagName, ready]);
+  }, [tagName, ready, readyTag]);
 
   // Assign only what changed, and only once the element is upgraded: a
   // property set before customElements.define() would shadow the class setter.
+  // A prop that was sent before and is gone now is reset to its default.
   const sent = useRef({ element: null, values: new Map() });
   useEffect(() => {
     if (!element || !ready) return;
     if (sent.current.element !== element) sent.current = { element, values: new Map() };
     const { values } = sent.current;
+    const next = elementProps(options);
+    // Clear first, so a contract string → object switch removes the attribute
+    // before the policy property is set (and the reverse).
     for (const p of GENUI_PROPS) {
-      const v = options[p];
+      if (next[p] === undefined && values.has(p)) {
+        element[p] = PROP_DEFAULTS[p];
+        values.delete(p);
+      }
+    }
+    for (const p of GENUI_PROPS) {
+      const v = next[p];
       if (v === undefined || (values.has(p) && values.get(p) === v)) continue;
       element[p] = v;
       values.set(p, v);

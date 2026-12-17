@@ -4,10 +4,10 @@
 // through textContent (the `el()` helper) or a DOM property; no HTML string is
 // ever parsed. Image sources must pass isImage() (http(s) image URLs or
 // data:image). Custom components from a registry receive the same helpers.
-import { AESTHETICS, DEFAULT_DESIGN, LAYOUTS, isImage } from "../core/index.js";
+import { AESTHETICS, DEFAULT_DESIGN, LAYOUTS, NONE, isImage, sanitizeToken } from "../core/index.js";
 
-export const NONE = "none";
-export { LAYOUTS, AESTHETICS as STYLES };
+// The same bindings core exports, so a barrel re-exporting both never sees two NONEs.
+export { NONE, LAYOUTS, AESTHETICS as STYLES };
 
 const DESIGN_AXES = [
   ["aesthetic", "aesthetic"],
@@ -18,6 +18,10 @@ const DESIGN_AXES = [
   ["accent_mode", "accentMode"],
 ];
 const POLICY_TOKENS = ["--ds-accent", "--ds-bg", "--ds-border-w", "--ds-blur", "--ds-eyebrow-transform", "--ds-zebra"];
+// Every --ds-* property renderSpec() set on a root, so the next render can
+// remove all of them (custom tokens included) before applying its own.
+const appliedTokens = new WeakMap();
+let tabsUid = 0;
 const BUILTIN_SELF_GROUPING = new Set(["tabs", "kanban", "split_panel", "carousel"]);
 
 // ---- small helpers -----------------------------------------------------------
@@ -451,6 +455,10 @@ function renderTabs(spec, rows, extent, c) {
   tablist.setAttribute("role", "tablist");
   const panelHost = el("div", "mini-tabpanel");
   panelHost.setAttribute("role", "tabpanel");
+  const uid = ++tabsUid;
+  const tabId = (i) => `mini-tab-${uid}-${i}`;
+  panelHost.id = `mini-tabpanel-${uid}`;
+  panelHost.tabIndex = 0;
 
   const buttons = [];
   function selectTab(i, focus = false) {
@@ -461,6 +469,7 @@ function renderTabs(spec, rows, extent, c) {
       b.tabIndex = active ? 0 : -1;
     });
     if (focus) buttons[i].focus();
+    panelHost.setAttribute("aria-labelledby", tabId(i));
     panelHost.replaceChildren();
     const [, members] = groups[i];
     const grid = el("div", "mini-cards");
@@ -471,6 +480,8 @@ function renderTabs(spec, rows, extent, c) {
   groups.forEach(([name, members], idx) => {
     const btn = button("mini-tab");
     btn.setAttribute("role", "tab");
+    btn.id = tabId(idx);
+    btn.setAttribute("aria-controls", panelHost.id);
     btn.appendChild(el("span", null, name));
     btn.appendChild(el("span", "mini-count", String(members.length)));
     btn.addEventListener("click", () => selectTab(idx));
@@ -890,12 +901,20 @@ export function renderSpec(spec, rows, into, options = {}) {
   const design = { ...DEFAULT_DESIGN, ...(spec?.design || {}) };
   for (const [key, attr] of DESIGN_AXES) into.dataset[attr] = String(design[key] ?? DEFAULT_DESIGN[key]);
 
-  // Policy tokens, scoped to this root; only --ds-* custom properties pass.
-  for (const prop of POLICY_TOKENS) into.style.removeProperty(prop);
+  // Policy tokens, scoped to this root. Whatever an earlier render set is
+  // removed first; only --ds-* tokens that pass sanitizeToken() are applied.
+  for (const prop of new Set([...POLICY_TOKENS, ...(appliedTokens.get(into) || [])])) into.style.removeProperty(prop);
+  const applied = [];
+  let zebra = false;
   for (const [k, v] of Object.entries(policy?.tokens || {})) {
-    if (/^--ds-[a-z0-9-]+$/i.test(k) && !/[;{}<>]/.test(String(v))) into.style.setProperty(k, String(v));
+    const safe = sanitizeToken(k, v);
+    if (safe === null) continue;
+    into.style.setProperty(k, safe);
+    applied.push(k);
+    if (k === "--ds-zebra") zebra = safe === "1";
   }
-  into.dataset.zebra = policy?.tokens?.["--ds-zebra"] === "1" ? "true" : "false";
+  appliedTokens.set(into, applied);
+  into.dataset.zebra = zebra ? "true" : "false";
 
   const effSpec = { ...(spec || {}) };
   if (!effSpec.layout) effSpec.layout = "cards";

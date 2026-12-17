@@ -7,7 +7,8 @@
 // only styles inside a render root. The DOM suite serves the repo over HTTP,
 // loads a page that drives renderSpec() and <gen-ui> and reports back through
 // Chrome's --dump-dom. It is skipped (not failed) when no Chrome is found;
-// set CHROME_BIN to point at one.
+// set CHROME_BIN to point at one. With REQUIRE_CHROME=1 (CI) a missing Chrome
+// fails the suite instead.
 //
 // Until src/core/ lands, the suite builds a temporary tree in which
 // src/core/index.js re-exports the root data.js, design-systems.js and spec.js.
@@ -144,6 +145,10 @@ function startServer(dir) {
       res.writeHead(200, { "content-type": "text/html", "cache-control": "no-store" });
       return res.end(PAGE);
     }
+    if (url.pathname === "/__fake_react.js") {
+      res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" });
+      return res.end(FAKE_REACT);
+    }
     if (url.pathname === "/__fixture.json") {
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(JSON.stringify(FIXTURE));
@@ -161,7 +166,7 @@ function runChrome(chrome, url, profile) {
     "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
     "--disable-extensions", "--disable-background-networking", "--disable-dev-shm-usage",
     `--user-data-dir=${profile}`, "--window-size=1280,900",
-    "--virtual-time-budget=20000", "--run-all-compositor-stages-before-draw", "--dump-dom", url,
+    "--virtual-time-budget=90000", "--run-all-compositor-stages-before-draw", "--dump-dom", url,
   ];
   if (process.getuid?.() === 0) args.unshift("--no-sandbox");
   return new Promise((resolveRun, reject) => {
@@ -174,7 +179,10 @@ function runChrome(chrome, url, profile) {
 
 test("renderSpec and <gen-ui> in headless Chrome", async (t) => {
   const chrome = findChrome();
-  if (!chrome) return t.skip("no Chrome/Chromium found (set CHROME_BIN)");
+  if (!chrome) {
+    if (process.env.REQUIRE_CHROME === "1") assert.fail("REQUIRE_CHROME=1 but no Chrome/Chromium was found (set CHROME_BIN)");
+    return t.skip("no Chrome/Chromium found (set CHROME_BIN)");
+  }
   const tree = serveRoot();
   if (!tree) return t.skip("neither src/core/index.js nor the root core files exist");
   const server = await startServer(tree.dir);
@@ -197,6 +205,56 @@ test("renderSpec and <gen-ui> in headless Chrome", async (t) => {
   }
 });
 
+// A React stand-in with just the hooks src/react uses: one component instance
+// per mount(), hooks by call order, effects after each render, setState
+// re-renders on a microtask. Enough to drive useGenUI() and <GenUI />.
+const FAKE_REACT = String.raw`
+let current = null;
+const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
+export function mount(fn, props) {
+  const inst = { hooks: [], effects: [], props, result: null, scheduled: false, renders: 0 };
+  inst.render = (next) => {
+    if (next !== undefined) inst.props = next;
+    inst.i = 0; current = inst; inst.renders++;
+    try { inst.result = fn(inst.props); } finally { current = null; }
+    const fx = inst.effects; inst.effects = [];
+    for (const f of fx) f();
+    return inst.result;
+  };
+  inst.schedule = () => {
+    if (inst.scheduled) return;
+    inst.scheduled = true;
+    queueMicrotask(() => { inst.scheduled = false; inst.render(); });
+  };
+  inst.render();
+  return inst;
+}
+const slot = () => { const inst = current; return [inst, inst.i++]; };
+export function useState(init) {
+  const [inst, i] = slot();
+  if (!(i in inst.hooks)) inst.hooks[i] = { v: typeof init === "function" ? init() : init };
+  const h = inst.hooks[i];
+  return [h.v, (nv) => { const v = typeof nv === "function" ? nv(h.v) : nv; if (Object.is(v, h.v)) return; h.v = v; inst.schedule(); }];
+}
+export function useRef(init) { const [inst, i] = slot(); if (!(i in inst.hooks)) inst.hooks[i] = { current: init }; return inst.hooks[i]; }
+export function useCallback(fn, deps) {
+  const [inst, i] = slot(); const h = inst.hooks[i];
+  if (h && same(h.deps, deps)) return h.fn;
+  inst.hooks[i] = { fn, deps }; return fn;
+}
+export function useEffect(fn, deps) {
+  const [inst, i] = slot(); const h = inst.hooks[i];
+  if (h && deps && same(h.deps, deps)) return;
+  const s = { deps, cleanup: h && h.cleanup };
+  inst.hooks[i] = s;
+  inst.effects.push(() => { if (typeof s.cleanup === "function") s.cleanup(); s.cleanup = fn(); });
+}
+export function useImperativeHandle() { const [inst, i] = slot(); inst.hooks[i] = {}; }
+export function forwardRef(fn) { return fn; }
+export function createElement(type, props, ...children) { return { type, props: props || {}, children }; }
+export default { useState, useRef, useCallback, useEffect, useImperativeHandle, forwardRef, createElement };
+`;
+
 // ---- the page under test ------------------------------------------------------------
 // Runs in Chrome; every check is recorded, nothing throws past the top level.
 
@@ -207,6 +265,7 @@ const PAGE = String.raw`<!doctype html>
 <div class="mini-panel" id="outside">outside any root</div>
 <div id="stage"></div>
 <pre id="result"></pre>
+<script type="importmap">{ "imports": { "react": "/__fake_react.js" } }</script>
 <script type="module">
 const results = [];
 const check = (name, ok, detail = "") => results.push({ name, ok: !!ok, detail: String(detail) });
@@ -645,6 +704,198 @@ try {
     await until(() => g.spec);
     check("[gen-ui] data set before definition survives upgrade", g.rows?.length === 6);
     g.remove();
+  }
+
+  // ---- review regressions ------------------------------------------------------------
+  // Tokens: sanitized per property, and every --ds-* property of an earlier render removed.
+  {
+    const into = box();
+    renderSpec(baseSpec, rows, into, { policy: { locks: {}, tokens: {
+      "--ds-accent": "url(https://evil.test/x)", "--ds-bg": "expression(alert(1))", "--ds-border-w": "3px",
+      "--ds-blur": "4px; color: red", "--ds-gap": "14px", "--ds-zebra": "yes",
+    } } });
+    check("[tokens] url()/expression() colors dropped", !into.style.getPropertyValue("--ds-accent") && !into.style.getPropertyValue("--ds-bg"));
+    check("[tokens] invalid length dropped, valid kept", into.style.getPropertyValue("--ds-border-w") === "3px" && !into.style.getPropertyValue("--ds-blur"));
+    check("[tokens] other --ds-* token applied", into.style.getPropertyValue("--ds-gap") === "14px");
+    check("[tokens] zebra needs \"1\"", into.dataset.zebra === "false");
+    renderSpec(baseSpec, rows, into, { policy: { locks: {}, tokens: { "--ds-accent": "#00ff00" } } });
+    check("[tokens] re-render removes every earlier --ds-* property", !into.style.getPropertyValue("--ds-gap") && !into.style.getPropertyValue("--ds-border-w") && into.style.getPropertyValue("--ds-accent") === "#00ff00", into.getAttribute("style"));
+    renderSpec(baseSpec, rows, into);
+    check("[tokens] render without a policy clears all tokens", !into.style.getPropertyValue("--ds-accent") && !into.style.cssText.includes("--ds-"), into.getAttribute("style"));
+  }
+
+  // Tabs: ids, aria-controls, aria-labelledby follows the active tab.
+  {
+    const a = box(), b = box();
+    renderSpec({ ...baseSpec, layout: "tabs", group_by: "status" }, rows, a);
+    renderSpec({ ...baseSpec, layout: "tabs", group_by: "status" }, rows, b);
+    const tabs = [...a.querySelectorAll('[role="tab"]')];
+    const panel = a.querySelector('[role="tabpanel"]');
+    check("[tabs aria] tabs and panel have ids", tabs.length === 3 && tabs.every((t) => t.id) && !!panel.id);
+    check("[tabs aria] ids unique across roots", new Set([...document.querySelectorAll('[role="tab"], [role="tabpanel"]')].map((n) => n.id)).size === document.querySelectorAll('[role="tab"], [role="tabpanel"]').length);
+    check("[tabs aria] aria-controls points at the panel", tabs.every((t) => t.getAttribute("aria-controls") === panel.id));
+    check("[tabs aria] panel labelled by the active tab", panel.getAttribute("aria-labelledby") === tabs[0].id);
+    tabs[2].click();
+    check("[tabs aria] switching updates aria-labelledby", panel.getAttribute("aria-labelledby") === tabs[2].id && tabs[2].getAttribute("aria-selected") === "true");
+    tabs[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    check("[tabs aria] arrow keys update it too", panel.getAttribute("aria-labelledby") === tabs[0].id);
+  }
+
+  const plainRows = [
+    { name: "Kara Toprak", year: 1997, label: "self-released", tracks: 9 },
+    { name: "Demo II", year: 1996, label: "Hammer", tracks: 4 },
+    { name: "Live in Kadikoy", year: 2001, label: "Hammer", tracks: 12 },
+  ];
+
+  // A contract the data cannot meet: accessible error state + genui:error, no silent fallback.
+  {
+    const errs = [], specs = [];
+    const g = document.createElement("gen-ui");
+    g.addEventListener("genui:error", (e) => errs.push(e.detail));
+    g.addEventListener("genui:spec", (e) => specs.push(e.detail));
+    g.policy = core.defineContract({ id: "gallery_only", locks: { allowedLayouts: ["gallery"] } });
+    g.data = plainRows;
+    stage.appendChild(g);
+    await until(() => errs.length);
+    const err = g.shadowRoot.querySelector(".mini-error");
+    check("[contract] empty layout set -> .mini-error alert", err && err.getAttribute("role") === "alert" && err.textContent.includes("no eligible layouts"), err?.textContent);
+    check("[contract] genui:error with phase contract", errs[0]?.phase === "contract" && errs[0]?.error?.name === "ContractError" && errs[0].error instanceof RangeError, JSON.stringify(errs.map((e) => e.phase)));
+    check("[contract] no spec rendered", specs.length === 0 && g.spec === null && !g.shadowRoot.querySelector(".mini-panel:not(.mini-error)"));
+    g.policy = core.defineContract({ id: "grid_only", locks: { allowedLayouts: ["data_grid"] } });
+    await until(() => g.spec);
+    check("[contract] a satisfiable contract recovers", g.spec?.layout === "data_grid" && !g.shadowRoot.querySelector(".mini-error"));
+    g.remove();
+  }
+
+  // A layout pin the contract forbids is rejected, not forced.
+  {
+    const errs = [];
+    const g = document.createElement("gen-ui");
+    g.addEventListener("genui:error", (e) => errs.push(e.detail));
+    g.setAttribute("contract", "swiss_brutalist");
+    g.setAttribute("layout", "carousel");
+    g.data = cleanRows;
+    stage.appendChild(g);
+    await until(() => errs.length);
+    check("[contract] forbidden layout pin -> error state", g.spec === null && g.shadowRoot.querySelector(".mini-error")?.textContent.includes("carousel") && errs[0]?.phase === "contract");
+    check("[contract] forbidden pin never rendered", !g.shadowRoot.querySelector(".mini-carousel, [aria-roledescription=carousel]"));
+    g.setAttribute("layout", "data_grid");
+    await until(() => g.spec);
+    check("[contract] allowed pin renders", g.spec?.layout === "data_grid" && g.activePolicy.locks.forbiddenLayouts.includes("carousel"));
+    g.remove();
+  }
+  {
+    // A pin outside the contract's allowed layouts is rejected too.
+    const errs = [];
+    const g = document.createElement("gen-ui");
+    g.addEventListener("genui:error", (e) => errs.push(e.detail));
+    g.policy = core.defineContract({ id: "grid_cards", locks: { allowedLayouts: ["data_grid", "cards"] } });
+    g.setAttribute("layout", "timeline");
+    g.data = cleanRows;
+    stage.appendChild(g);
+    await until(() => errs.length);
+    check("[contract] pin outside allowedLayouts -> error", g.spec === null && errs[0]?.phase === "contract");
+    g.remove();
+  }
+
+  // Remote fallback without WebGPU: no auto-load, and auto-load whose load() fails.
+  {
+    const calls = [];
+    const engine = {
+      status: { state: "idle" },
+      options: { remoteFallback: async () => ({}) },
+      load() { throw new Error("must not load without auto-load"); },
+      async generate(args) { calls.push(args); return { spec: { ...core.heuristic(args.desc, args.rows, args.policy), title: "remote" }, source: "remote", cached: false, ms: 9 }; },
+    };
+    const g = document.createElement("gen-ui");
+    g.engine = engine; g.data = cleanRows; stage.appendChild(g);
+    await until(() => g.spec?.title === "remote");
+    check("[remote] remote fallback answers without WebGPU or auto-load", calls.length === 1 && g.spec?.title === "remote" && g.specSource === "model", JSON.stringify({ calls: calls.length, src: g.specSource }));
+    check("[remote] status names the remote", g.shadowRoot.querySelector(".mini-status-pill")?.textContent === "remote 9ms");
+    g.remove();
+  }
+  {
+    const calls = [], errs = [];
+    let loads = 0;
+    const engine = {
+      status: { state: "idle" },
+      hasRemoteFallback: true,
+      async load() { loads++; throw new Error("WebGPU is not available in this browser"); },
+      async generate(args) { calls.push(args); return { spec: { ...core.heuristic(args.desc, args.rows, args.policy), title: "remote2" }, source: "remote", cached: false, ms: 3 }; },
+    };
+    const g = document.createElement("gen-ui");
+    g.setAttribute("auto-load", "");
+    g.addEventListener("genui:error", (e) => errs.push(e.detail));
+    g.engine = engine; g.data = cleanRows; stage.appendChild(g);
+    await until(() => g.spec?.title === "remote2");
+    check("[remote] failed auto-load still routes through generate()", loads === 1 && calls.length === 1 && g.spec?.title === "remote2", JSON.stringify({ loads, calls: calls.length, title: g.spec?.title }));
+    check("[remote] the load failure is reported, view is the remote one", errs.some((e) => e.phase === "load") && !g.shadowRoot.querySelector(".mini-error"));
+    g.remove();
+  }
+
+  // A disposed engine loads again on the next run (the load memo is dropped).
+  {
+    let state = "idle";
+    const loads = [];
+    const engine = {
+      get status() { return state; },
+      async load(m) { loads.push(m); state = "loading"; await sleep(10); state = "ready"; },
+      async generate(args) { return { spec: { ...core.heuristic(args.desc, args.rows, args.policy), title: "gen" + loads.length }, source: "m", cached: false, ms: 1 }; },
+      dispose() { state = "idle"; },
+    };
+    const g = document.createElement("gen-ui");
+    g.setAttribute("auto-load", "");
+    g.engine = engine; g.data = cleanRows; stage.appendChild(g);
+    await until(() => g.spec?.title === "gen1");
+    g.refresh();
+    await sleep(40);
+    check("[engine] a ready engine is not loaded twice", loads.length === 1, loads.length);
+    engine.dispose();
+    g.refresh();
+    await until(() => g.spec?.title === "gen2");
+    check("[engine] a disposed engine is loaded again", loads.length === 2 && g.spec?.title === "gen2", JSON.stringify({ loads: loads.length, title: g.spec?.title }));
+    g.remove();
+  }
+
+  // ---- React wrapper (with a hooks stand-in for React) ----------------------------------
+  {
+    const R = await import("/src/react/index.js");
+    const FR = await import("react");
+    const acme = core.defineContract({ id: "acme_react", locks: { corners: ["pill"] } });
+    const g = document.createElement("gen-ui");
+    stage.appendChild(g);
+    const inst = FR.mount((p) => R.useGenUI(p), { data: cleanRows, hint: "first", layout: "data_grid", contract: acme });
+    inst.result.ref(g);
+    await until(() => g.policy);
+    check("[react] object contract -> element.policy, no [object Object] attribute", g.policy === acme && !g.hasAttribute("contract"), g.getAttribute("contract"));
+    check("[react] props set as properties", g.getAttribute("hint") === "first" && g.getAttribute("layout") === "data_grid");
+    await until(() => g.spec);
+    check("[react] contract object reaches the view", g.shadowRoot.querySelector(".miniui-root")?.dataset.corners === "pill");
+    inst.render({ data: cleanRows, contract: "swiss_brutalist" });
+    await until(() => g.getAttribute("contract") === "swiss_brutalist");
+    check("[react] removed props are cleared", !g.hasAttribute("hint") && !g.hasAttribute("layout") && g.policy === null && g.getAttribute("contract") === "swiss_brutalist", JSON.stringify({ hint: g.getAttribute("hint"), layout: g.getAttribute("layout"), policy: !!g.policy }));
+    inst.render({ data: cleanRows, actions: [{ id: "a", label: "A" }] });
+    await sleep(20);
+    check("[react] contract removed -> attribute removed", !g.hasAttribute("contract"));
+    inst.render({ data: cleanRows });
+    await sleep(20);
+    check("[react] actions removed -> []", Array.isArray(g.actions) && g.actions.length === 0);
+    g.remove();
+
+    // Readiness is per tag: a new tagName gets defined.
+    const t = FR.mount((p) => R.useGenUI(p), { tagName: "react-gen-a" });
+    await until(() => t.result.ready);
+    check("[react] first tag defined", t.result.ready && !!customElements.get("react-gen-a"));
+    t.render({ tagName: "react-gen-b" });
+    check("[react] switching tagName is not ready yet", t.result.ready === false);
+    await until(() => t.result.ready);
+    check("[react] switching tagName defines the new tag", t.result.ready && !!customElements.get("react-gen-b"));
+
+    // <GenUI>: object contract never becomes a DOM attribute.
+    const c = FR.mount((p) => R.GenUI(p, null), { contract: acme, className: "x", hint: "h", id: "gx" });
+    const out = c.result;
+    check("[react] <GenUI> keeps element props off the DOM", out.type === "gen-ui" && !("contract" in out.props) && !("hint" in out.props) && out.props.class === "x" && out.props.id === "gx", JSON.stringify(Object.keys(out.props)));
+    check("[react] default export is GenUI", R.default === R.GenUI);
   }
 
   await sleep(50);

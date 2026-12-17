@@ -1,10 +1,17 @@
 // node --test test/core.test.mjs
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { describe as suite, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import * as core from "../src/core/index.js";
 import {
   BUILTIN_LAYOUTS,
+  ContractError,
   LAYOUTS,
   MAX_SLOTS,
   NONE,
@@ -18,9 +25,11 @@ import {
   finalizeSpec,
   hashPolicy,
   heuristic,
+  layoutChoices,
   layoutSchema,
   prepare,
   prompt,
+  sanitizeToken,
   schemaSignature,
   tidy,
   toPositional,
@@ -175,7 +184,7 @@ suite("design-system contracts", () => {
     assert.equal(c.id, "acme");
     assert.equal(c.presetId, "acme");
     assert.deepEqual(c.locks, { corners: ["sharp"], surface: ["bordered"], forbiddenLayouts: ["carousel"], filter_bar: true });
-    assert.deepEqual(c.tokens, { "--ds-accent": "#0af", "--ds-border-w": "2" });
+    assert.deepEqual(c.tokens, { "--ds-accent": "#0af", "--ds-border-w": "2px" });
     assert.ok(c.summary.includes("corners=sharp"));
     assert.throws(() => defineContract({ id: "Bad Id" }), TypeError);
     assert.throws(() => defineContract({}), TypeError);
@@ -581,3 +590,333 @@ suite("core barrel", () => {
     assert.deepEqual([...BUILTIN_LAYOUTS], [...LAYOUTS]);
   });
 });
+
+// ---- review regressions ----------------------------------------------------------------
+
+suite("design-token sanitization", () => {
+  test("colors: hex, rgb/hsl functions and keywords only", () => {
+    for (const ok of ["#0af", "#ff3366", "#ff336680", "rgb(1, 2, 3)", "rgba(1 2 3 / 50%)", "hsl(120deg 50% 50%)", "hsla(1, 2%, 3%, 0.5)", "red", "transparent", "currentColor"]) {
+      assert.equal(sanitizeToken("--ds-accent", ok), ok, ok);
+      assert.equal(sanitizeToken("--ds-bg", ok), ok, ok);
+    }
+    for (const bad of ["url(x)", "url(javascript:alert(1))", "expression(alert(1))", "red;} body{display:none", "linear-gradient(red, blue)",
+      "#12", "rgb(url(x))", "@import 'x'", "<b>", "var(--x)", "notacolor", "rgb(1,2,3);x:y", "#fff /* x */"]) {
+      assert.equal(sanitizeToken("--ds-accent", bad), null, bad);
+      assert.equal(sanitizeToken("--ds-bg", bad), null, bad);
+    }
+  });
+
+  test("lengths, enums and the zebra flag", () => {
+    assert.equal(sanitizeToken("--ds-border-w", "2px"), "2px");
+    assert.equal(sanitizeToken("--ds-border-w", 3), "3px");
+    assert.equal(sanitizeToken("--ds-blur", "1.5rem"), "1.5rem");
+    assert.equal(sanitizeToken("--ds-blur", "0"), "0");
+    for (const bad of ["2", "-1px", "2vw", "calc(1px + 1px)", "2px;", "red", "1e3px"]) assert.equal(sanitizeToken("--ds-border-w", bad), null, bad);
+    for (const ok of ["none", "uppercase", "lowercase", "capitalize"]) assert.equal(sanitizeToken("--ds-eyebrow-transform", ok), ok);
+    assert.equal(sanitizeToken("--ds-eyebrow-transform", "full-width"), null);
+    assert.equal(sanitizeToken("--ds-zebra", "1"), "1");
+    assert.equal(sanitizeToken("--ds-zebra", "0"), "0");
+    assert.equal(sanitizeToken("--ds-zebra", "true"), null);
+  });
+
+  test("other --ds-* tokens take plain values; other names never pass", () => {
+    assert.equal(sanitizeToken("--ds-gap", "12px"), "12px");
+    assert.equal(sanitizeToken("--ds-weight", 600), "600");
+    assert.equal(sanitizeToken("--ds-font-style", "italic"), "italic");
+    assert.equal(sanitizeToken("--ds-gap", "calc(1px)"), null);
+    assert.equal(sanitizeToken("--ds-gap", "url(x)"), null);
+    assert.equal(sanitizeToken("--evil", "1"), null);
+    assert.equal(sanitizeToken("color", "red"), null);
+    assert.equal(sanitizeToken("--ds-gap", { toString: () => "1px" }), null);
+  });
+
+  test("compilePolicy and defineContract both sanitize", () => {
+    const raw = { id: "raw", locks: {}, tokens: { "--ds-accent": "url(https://evil.test/x)", "--ds-bg": "#000", "--ds-blur": "4px; x: y" } };
+    assert.deepEqual(compilePolicy(raw).tokens, { "--ds-bg": "#000" });
+    const c = defineContract({ id: "acme", tokens: { "--ds-accent": "expression(alert(1))", "--ds-border-w": "3px", "--ds-zebra": "2" } });
+    assert.deepEqual(c.tokens, { "--ds-border-w": "3px" });
+    assert.deepEqual(compilePolicy(c, "accent: #ff3366").tokens, { "--ds-border-w": "3px", "--ds-accent": "#ff3366" });
+  });
+});
+
+suite("hard layout locks", () => {
+  const noImages = () => prep(RUNS);
+
+  test("allowed and forbidden locks always both apply", () => {
+    const { desc } = noImages();
+    const c = defineContract({ id: "both", locks: { allowedLayouts: ["data_grid", "cards", "accordion"], forbiddenLayouts: ["cards"] } });
+    assert.deepEqual(layoutChoices(desc, c, { schemaMode: "exact" }), ["accordion", "data_grid"]);
+    assert.deepEqual(layoutSchema(desc, c).properties.layout.enum, ["accordion", "data_grid"]);
+  });
+
+  test("an empty intersection throws a ContractError (a RangeError), never offers other layouts", () => {
+    const { desc, rows } = noImages();
+    const gallery = defineContract({ id: "gallery_only", locks: { allowedLayouts: ["gallery"] } });
+    for (const run of [
+      () => layoutChoices(desc, gallery, { schemaMode: "exact" }),
+      () => layoutSchema(desc, gallery, { schemaMode: "exact" }),
+      () => layoutSchema(desc, gallery),
+      () => heuristic(desc, rows, gallery),
+      () => tidy({ layout: "cards" }, desc, rows, gallery),
+      () => finalizeSpec({ layout: "gallery" }, desc, rows, gallery),
+      () => prompt(desc, rows, "", gallery),
+    ]) {
+      assert.throws(run, (e) => e instanceof ContractError && e instanceof RangeError && /no eligible layouts/.test(e.message) && /gallery_only/.test(e.message));
+    }
+    // Forbidding everything the data allows is just as empty.
+    const forbidAll = defineContract({ id: "nothing", locks: { forbiddenLayouts: [...LAYOUTS] } });
+    assert.throws(() => layoutSchema(desc, forbidAll), ContractError);
+    assert.throws(() => heuristic(desc, rows, forbidAll), ContractError);
+    // A lock naming no known layout is empty too.
+    assert.throws(() => layoutSchema(desc, defineContract({ id: "typo", locks: { allowedLayouts: ["grid"] } })), ContractError);
+  });
+
+  test("the positional schema stays dataset-independent when the contract fits", () => {
+    const c = defineContract({ id: "gallery_only", locks: { allowedLayouts: ["gallery"] } });
+    const withImages = prep(BUGS).desc;
+    assert.deepEqual(layoutSchema(withImages, c).properties.layout.enum, ["gallery"]);
+    assert.deepEqual(layoutSchema(null, c).properties.layout.enum, ["gallery"]);
+  });
+
+  test("tabs/kanban without a category keep a contract-allowed layout instead of falling back to cards", () => {
+    const rows = Array.from({ length: 4 }, (_, i) => ({ title: `t${i}`, lane: `lane${i}` }));
+    const { desc } = prep(rows);
+    const c = defineContract({ id: "tabs_only", locks: { allowedLayouts: ["tabs"] } });
+    const out = tidy({ layout: "tabs", group_by: "none" }, desc, rows, c);
+    assert.equal(out.layout, "tabs");
+  });
+});
+
+suite("CSV with quoted line breaks", () => {
+  test("a quoted cell may span lines and hold separators and quotes", () => {
+    const csv = 'name,notes,n\nA,"line one\nline two, with comma",1\r\nB,"say ""hi""",2\n\nC,plain,3\n';
+    const { rows } = prepare(csv);
+    assert.equal(rows.length, 3);
+    assert.deepEqual(rows[0], { name: "A", notes: "line one\nline two, with comma", n: 1 });
+    assert.equal(rows[1].notes, 'say "hi"');
+    assert.equal(rows[2].name, "C");
+    assert.deepEqual(core.csvRecords('a\tb\n"x\ny"\t2', "\t"), [["a", "b"], ["x\ny", "2"]]);
+  });
+});
+
+suite("schemaSignature is unambiguous", () => {
+  test("keys holding the old delimiters cannot forge another shape", () => {
+    const f = (key, kind = "number") => ({ key, kind, distinct: 1, filled: 3, sample: "1" });
+    const merged = [f("x\u0001number\u0001one\u0002y")];
+    const split = [f("x"), f("y")];
+    assert.notEqual(schemaSignature(merged), schemaSignature(split));
+    assert.notEqual(schemaSignature([f("a|b")]), schemaSignature([f("a"), f("b")]));
+    assert.notEqual(schemaSignature([f('a","number')]), schemaSignature([f("a")]));
+  });
+});
+
+suite('a field literally named "none"', () => {
+  const rows = [
+    { none: "Alpha", size: 3, status: "open" },
+    { none: "Beta", size: 5, status: "fixed" },
+    { none: "Gamma", size: 8, status: "open" },
+  ];
+  const { desc } = prepare(structuredClone(rows));
+
+  test("its slot decodes to the field; only a literal none is absent", () => {
+    const slot = encodePositional(desc).keyToSlot.none;
+    assert.equal(slot, "f0");
+    const out = decodePositional({ primary: slot, columns: [slot, "f1"], badge: "none", sort_by: "none" }, desc);
+    assert.equal(out.primary, "none");
+    assert.deepEqual(out.columns, ["none", "size"]);
+    assert.equal(out.badge, NONE);
+    assert.equal(out.sort_by, NONE);
+  });
+
+  test("toPositional maps the field back to its slot in primary and columns", () => {
+    const pos = toPositional({ primary: "none", columns: ["none", "size"], badge: "none" }, desc);
+    assert.equal(pos.primary, "f0");
+    assert.deepEqual(pos.columns, ["f0", "f1"]);
+    assert.equal(pos.badge, NONE);
+  });
+
+  test("finalizeSpec keeps it as the primary field with a column", () => {
+    const spec = finalizeSpec({ layout: "cards", primary: "f0", columns: [], badge: "none" }, desc, rows, null);
+    assert.equal(spec.primary, "none");
+    assert.deepEqual(spec.columns, ["none"]);
+  });
+});
+
+// ---- package exports & published types ---------------------------------------------------
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const PKG = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+const SUBPATHS = { ".": "index", "./core": "core", "./components": "components", "./webgpu": "webgpu", "./react": "react" };
+
+// Names a declaration file exports, following `export * from "./x.js"`.
+function declaredNames(file, seen = new Set()) {
+  if (seen.has(file)) return new Set();
+  seen.add(file);
+  const text = readFileSync(file, "utf8").replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  const names = new Set();
+  for (const [, n] of text.matchAll(/^export\s+(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?(?:function|const|let|class|type|interface|enum)\s+([A-Za-z_$][\w$]*)/gm)) names.add(n);
+  for (const [, list] of text.matchAll(/^export\s+(?:type\s+)?\{([^}]*)\}/gm)) {
+    for (const part of list.split(",")) {
+      const m = part.trim().match(/(?:^|\sas\s+)([A-Za-z_$][\w$]*)$/);
+      if (m) names.add(m[1]);
+    }
+  }
+  if (/^export\s+default\s/m.test(text)) names.add("default");
+  for (const [, rel] of text.matchAll(/^export\s+\*\s+from\s+["']([^"']+)["']/gm)) {
+    for (const n of declaredNames(join(dirname(file), rel.replace(/\.js$/, ".d.ts")), seen)) names.add(n);
+  }
+  return names;
+}
+
+suite("published types", () => {
+  test("every export subpath has its own declaration file", () => {
+    for (const [sub, name] of Object.entries(SUBPATHS)) {
+      const entry = PKG.exports[sub];
+      assert.equal(entry.types, `./types/${name}.d.ts`, sub);
+      assert.ok(existsSync(join(ROOT, entry.types)), entry.types);
+      assert.ok(existsSync(join(ROOT, entry.import)), entry.import);
+    }
+    assert.equal(PKG.types, "./types/index.d.ts");
+  });
+
+  test("each declaration file declares every runtime export of its subpath", async () => {
+    for (const [sub, name] of Object.entries(SUBPATHS)) {
+      if (sub === "./react") continue; // imports "react"; checked from source below
+      const mod = await import(join(ROOT, PKG.exports[sub].import));
+      const declared = declaredNames(join(ROOT, "types", `${name}.d.ts`));
+      const missing = Object.keys(mod).filter((k) => !declared.has(k));
+      assert.deepEqual(missing, [], `${sub}: undeclared runtime exports`);
+    }
+    // The React module needs React at runtime; read its exports from source.
+    const reactSrc = readFileSync(join(ROOT, "src", "react", "index.js"), "utf8");
+    const reactNames = [...reactSrc.matchAll(/^export\s+(?:const|function|class)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+    if (/^export\s+default\s/m.test(reactSrc)) reactNames.push("default");
+    const reactDeclared = declaredNames(join(ROOT, "types", "react.d.ts"));
+    assert.deepEqual(reactNames.filter((n) => !reactDeclared.has(n)), [], "./react: undeclared runtime exports");
+    for (const n of ["GenUI", "useGenUI", "default", "GenUIProps"]) assert.ok(reactDeclared.has(n), n);
+  });
+
+  test("the root barrel has no ambiguous star exports", async () => {
+    const root = await import(join(ROOT, "src", "index.js"));
+    for (const sub of ["./core", "./components", "./webgpu"]) {
+      const mod = await import(join(ROOT, PKG.exports[sub].import));
+      for (const k of Object.keys(mod)) assert.ok(k in root, `${k} (from ${sub}) is missing from the root barrel`);
+    }
+    assert.equal(root.NONE, "none");
+    assert.equal(root.hashString, core.hashString);
+    assert.equal(root.LAYOUTS, core.LAYOUTS);
+    assert.equal(root.STYLES, core.STYLES);
+    assert.equal(typeof root.sanitizeToken, "function");
+    assert.equal(typeof root.createGenUI, "function");
+  });
+
+  // Runs only where TypeScript is available (TSC=/path/to/tsc, a local
+  // install, or the npx cache); skipped otherwise.
+  test("declarations pass strict tsc for a consumer", (t) => {
+    const tsc = findTsc();
+    if (!tsc) return t.skip("TypeScript not found (set TSC=/path/to/typescript/bin/tsc)");
+    const dir = mkdtempSync(join(tmpdir(), "miniui-types-"));
+    try {
+      mkdirSync(join(dir, "node_modules", "@types", "react"), { recursive: true });
+      symlinkSync(ROOT, join(dir, "node_modules", "miniui-gen"), "dir");
+      writeFileSync(join(dir, "package.json"), '{"type":"module"}');
+      writeFileSync(join(dir, "node_modules", "@types", "react", "package.json"), '{"name":"@types/react","version":"18.0.0","types":"index.d.ts"}');
+      writeFileSync(join(dir, "node_modules", "@types", "react", "index.d.ts"), REACT_TYPES_STUB);
+      writeFileSync(join(dir, "consumer.ts"), CONSUMER_TS);
+      for (const [module, moduleResolution] of [["node16", "node16"], ["esnext", "bundler"]]) {
+        writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({
+          compilerOptions: {
+            strict: true, noEmit: true, target: "es2022", module, moduleResolution, lib: ["es2022", "dom"],
+            skipLibCheck: false, preserveSymlinks: true, noUncheckedIndexedAccess: true, types: [],
+          },
+          files: ["consumer.ts"],
+        }));
+        const r = spawnSync(process.execPath, [tsc, "-p", dir], { encoding: "utf8" });
+        assert.equal(r.status, 0, `${moduleResolution}:\n${r.stdout}${r.stderr}`);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+function findTsc() {
+  if (process.env.TSC && existsSync(process.env.TSC)) return process.env.TSC;
+  try { return createRequire(join(ROOT, "package.json")).resolve("typescript/bin/tsc"); } catch {}
+  const npx = join(homedir(), ".npm", "_npx");
+  if (existsSync(npx)) {
+    for (const d of readdirSync(npx)) {
+      const p = join(npx, d, "node_modules", "typescript");
+      if (!existsSync(join(p, "bin", "tsc"))) continue;
+      const major = Number(JSON.parse(readFileSync(join(p, "package.json"), "utf8")).version.split(".")[0]);
+      if (major === 5) return join(p, "bin", "tsc");
+    }
+  }
+  return null;
+}
+
+// Just enough of @types/react for miniui-gen/react's declarations.
+const REACT_TYPES_STUB = `
+export type Key = string | number;
+export interface RefObject<T> { readonly current: T | null }
+export type RefCallback<T> = { bivarianceHack(instance: T | null): void }["bivarianceHack"];
+export type Ref<T> = RefCallback<T> | RefObject<T> | null;
+export interface RefAttributes<T> { ref?: Ref<T>; key?: Key | null }
+export type ReactNode = string | number | boolean | null | undefined | ReactElement | ReactNode[];
+export interface ReactElement { type: unknown; props: unknown; key: Key | null }
+export interface CSSProperties { [k: string]: string | number | undefined }
+export interface DOMAttributes<T> { children?: ReactNode; onClick?: (e: unknown) => void; onSelect?: (e: unknown) => void; onError?: (e: unknown) => void }
+export interface HTMLAttributes<T> extends DOMAttributes<T> { className?: string; id?: string; style?: CSSProperties; title?: string }
+export interface ExoticComponent<P = {}> { (props: P): ReactNode; readonly $$typeof: symbol }
+export interface ForwardRefExoticComponent<P> extends ExoticComponent<P> { displayName?: string }
+export function createElement(type: unknown, props?: unknown, ...children: ReactNode[]): ReactElement;
+`;
+
+const CONSUMER_TS = `
+import { createGenUI, NONE, LAYOUTS, STYLES, hashString, sanitizeToken, ContractError, renderSpec, GenUIEngine, SpecCache, type GenerateResult, type Policy, type RenderHandle } from "miniui-gen";
+import * as core from "miniui-gen/core";
+import { renderSpec as rs, GenUIElement, registerGenUIElement, type RenderOptions } from "miniui-gen/components";
+import { createEngine, hashString as cacheHash, type EngineStatus } from "miniui-gen/webgpu";
+import GenUIDefault, { GenUI, useGenUI, type GenUIProps } from "miniui-gen/react";
+import { createElement } from "react";
+
+const none: "none" = NONE;
+const l: string[] = LAYOUTS; const s: string[] = STYLES;
+const h: string = hashString("x") + cacheHash("y");
+const tok: string | null = sanitizeToken("--ds-accent", "#fff");
+const ui = createGenUI({ contract: "swiss_brutalist", engine: { remoteFallback: async () => ({ layout: "cards" }) } });
+const { desc, rows } = ui.prepare("[]");
+const spec = ui.heuristic(desc, rows);
+try { core.layoutSchema(desc, core.defineContract({ id: "x", locks: { allowedLayouts: ["gallery"] } })); }
+catch (e) { if (e instanceof ContractError) { const f: string[] | undefined = e.forbiddenLayouts; void f; } }
+const host = document.createElement("div");
+const handle: RenderHandle = renderSpec(spec, rows, host, { policy: ui.contract, onSelect: (row, i) => { void row; void i; } });
+handle.setStatus({ text: "x", state: "model" });
+const legacy: RenderHandle = rs(spec, rows, host, ui.contract as Policy);
+const opts: RenderOptions = { actions: [{ id: "open", label: "Open", onClick: (r, i) => void [r, i] }] };
+async function engine() {
+  const e = new GenUIEngine({ cache: new SpecCache({ memoryOnly: true }) });
+  const ok: boolean = await e.hasWebGPU();
+  const st: EngineStatus = await e.load();
+  const r: GenerateResult = await e.generate({ desc, rows });
+  const peek: GenerateResult | null = await e.peekCache({ desc });
+  const flags: [boolean, boolean, string | null, string] = [e.ready, e.hasRemoteFallback, e.modelId, e.status.state];
+  e.dispose();
+  void [ok, st, r, peek, flags, createEngine()];
+}
+const cls = registerGenUIElement("my-ui");
+const g = document.createElement("gen-ui");
+const g2: GenUIElement = g;
+g.policy = ui.contract; g.engine = createEngine(); g.data = [{ a: 1 }];
+g.addEventListener("genui:select", (ev) => { const i: number = ev.detail.index; void i; });
+g.addEventListener("genui:error", (ev) => { const p: string = ev.detail.phase; void p; });
+const props: GenUIProps = { data: [], contract: core.defineContract({ id: "acme" }), className: "x",
+  onSelect: (d) => { const row: Record<string, unknown> = d.row; const i: number = d.index; void [row, i]; } };
+const el = createElement(GenUI, props);
+const el2 = createElement(GenUIDefault, { hint: "x" });
+function Hook() { const { ref, element, spec: sp } = useGenUI({ data: [] }); void [ref, element, sp]; return null; }
+void [none, l, s, h, tok, legacy, opts, engine, cls, g2, el, el2, Hook];
+// @ts-expect-error onSelect's detail is { row, index }
+const bad: GenUIProps = { onSelect: (d: string) => d };
+void bad;
+`;

@@ -8,9 +8,34 @@ import { finalizeSpec, heuristic, layoutSchema, prompt } from "./core/spec.js";
 import { registerGenUIElement, renderSpec } from "./components/index.js";
 import { GenUIEngine, createEngine } from "./webgpu/index.js";
 
+// Core is the single source of the shared names. The components and webgpu
+// layers are re-exported by name so nothing is ambiguous: NONE, LAYOUTS and
+// STYLES come from core (components re-exports the same values), and
+// hashString is core's (the one schemaSignature and hashPolicy use; the cache
+// keeps its own internal variant, available from "miniui-gen/webgpu").
 export * from "./core/index.js";
-export * from "./components/index.js";
-export * from "./webgpu/index.js";
+export { NONE, LAYOUTS, STYLES, hashString } from "./core/index.js";
+export { GenUIElement, registerGenUIElement, renderSpec } from "./components/index.js";
+export {
+  SpecCache,
+  CACHE_DB,
+  CACHE_STORE,
+  DEFAULT_TTL_MS,
+  DEFAULT_MAX_ENTRIES,
+  GenUIEngine,
+  createEngine,
+  DEFAULT_MODELS,
+  DEFAULT_WEBLLM_URL,
+  DEFAULT_TIMEOUT_MS,
+  FALLBACK_MODEL,
+  WEBLLM_VERSION,
+  defaultSchemaMode,
+  detectLocalModel,
+  localModelUrl,
+  isDeadWorkerError,
+  registryKey,
+  stripThink,
+} from "./webgpu/index.js";
 
 // One object that carries a registry, a compiled contract and (lazily) an
 // engine, with the core functions bound to them.
