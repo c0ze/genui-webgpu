@@ -1,0 +1,74 @@
+{
+  "name": "miniui-gen",
+  "version": "0.1.0",
+  "description": "Browser-local WebGPU generative MiniUI framework with XGrammar-enforced design system contracts",
+  "type": "module",
+  "license": "MIT",
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./core": {
+      "types": "./types/index.d.ts",
+      "import": "./src/core/index.js"
+    },
+    "./components": {
+      "types": "./types/index.d.ts",
+      "import": "./src/components/index.js"
+    },
+    "./webgpu": {
+      "types": "./types/index.d.ts",
+      "import": "./src/webgpu/index.js"
+    },
+    "./react": {
+      "types": "./types/index.d.ts",
+      "import": "./src/react/index.js"
+    },
+    "./styles.css": "./src/components/styles.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "types",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": [
+    "./src/components/styles.css"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:core": "node --test test/core.test.mjs",
+    "pack:check": "npm pack --dry-run"
+  },
+  "keywords": [
+    "generative-ui",
+    "webgpu",
+    "webllm",
+    "xgrammar",
+    "json-schema",
+    "design-system",
+    "web-components",
+    "local-llm"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@mlc-ai/web-llm": ">=0.2.80",
+    "react": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@mlc-ai/web-llm": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  }
+}

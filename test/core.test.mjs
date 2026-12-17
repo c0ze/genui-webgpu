@@ -1,0 +1,583 @@
+// node --test test/core.test.mjs
+import assert from "node:assert/strict";
+import { describe as suite, test } from "node:test";
+
+import * as core from "../src/core/index.js";
+import {
+  BUILTIN_LAYOUTS,
+  LAYOUTS,
+  MAX_SLOTS,
+  NONE,
+  SLOT_IDS,
+  STYLE_CONTRACTS,
+  compilePolicy,
+  createRegistry,
+  decodePositional,
+  defineContract,
+  encodePositional,
+  finalizeSpec,
+  hashPolicy,
+  heuristic,
+  layoutSchema,
+  prepare,
+  prompt,
+  schemaSignature,
+  tidy,
+  toPositional,
+} from "../src/core/index.js";
+
+// ---- fixtures ----------------------------------------------------------------------
+
+const img = (n) => `https://example.com/poster-${n}.png`;
+
+const BUGS = [
+  { id: "bug-1", title: "Ball passes through post", status: "open", severity: "high", shot: img(1), submitted: "2026-11-28", votes: 12 },
+  { id: "bug-2", title: "Menu flickers on resume", status: "fixed", severity: "low", shot: img(2), submitted: "2026-11-29", votes: 3 },
+  { id: "bug-3", title: "Save slot lost after crash", status: "open", severity: "high", shot: img(3), submitted: "2026-11-30", votes: 40 },
+  { id: "bug-4", title: "Audio pops at 48 kHz", status: "triage", severity: "medium", shot: img(4), submitted: "2026-12-01", votes: 7 },
+];
+
+const RUNS = Array.from({ length: 8 }, (_, i) => ({
+  script: `s${i % 3}.script`, machine: i % 2 ? "FS-UAE" : "Copperline", passes: 1000 + i * 37,
+  late: i * 3, worst_lines: 500 + i * 11, ok: i % 3 !== 0,
+}));
+
+const NOTES = [
+  { heading: "Second riff", body: "x".repeat(120), when: "2026-03-01" },
+  { heading: "Drum sound", body: "y".repeat(140), when: "2026-03-08" },
+  { heading: "Set list", body: "z".repeat(90), when: "2026-04-02" },
+];
+
+const prep = (v) => prepare(structuredClone(v));
+
+// ---- data ---------------------------------------------------------------------------
+
+suite("prepare", () => {
+  test("strict JSON text and values give the same rows", () => {
+    const a = prep(JSON.stringify(BUGS)), b = prep(BUGS);
+    assert.deepEqual(a.rows, b.rows);
+    assert.equal(a.rows.length, 4);
+    assert.deepEqual(a.desc.map((d) => d.key), ["id", "title", "status", "severity", "shot", "submitted", "votes"]);
+    const kinds = Object.fromEntries(a.desc.map((d) => [d.key, d.kind]));
+    assert.equal(kinds.shot, "image");
+    assert.equal(kinds.submitted, "date");
+    assert.equal(kinds.votes, "number");
+    assert.equal(kinds.title, "short text");
+  });
+
+  test("NDJSON", () => {
+    const text = BUGS.map((r) => JSON.stringify(r)).join("\n");
+    const { rows, fixes } = prep(text);
+    assert.equal(rows.length, 4);
+    assert.ok(fixes.some((f) => /JSON lines/.test(f)));
+  });
+
+  test("CSV: quoted cells, numbers read from text, placeholders → null", () => {
+    const csv = 'name,score,city\n"Smith, J","1,204",Tokyo\nLee,87,n/a\nKim,"3,001",Osaka';
+    const { rows, desc, fixes } = prep(csv);
+    assert.equal(rows.length, 3);
+    assert.equal(rows[0].name, "Smith, J");
+    assert.deepEqual(rows.map((r) => r.score), [1204, 87, 3001]);
+    assert.equal(rows[1].city, null);
+    assert.equal(desc.find((d) => d.key === "score").kind, "number");
+    assert.ok(fixes.some((f) => /CSV with 3 columns/.test(f)));
+  });
+
+  test("TSV", () => {
+    const { rows } = prep("a\tb\n1\tx\n2\ty");
+    assert.deepEqual(rows, [{ a: 1, b: "x" }, { a: 2, b: "y" }]);
+  });
+
+  test("loose JSON: comments, single quotes, unquoted keys, trailing commas, Python literals", () => {
+    const loose = `[
+      // a comment
+      { name: 'Alpha', active: True, score: NaN, },
+      { name: 'Beta', active: False, score: 2, /* block */ },
+    ]`;
+    const { rows, fixes } = prep(loose);
+    assert.deepEqual(rows, [{ name: "Alpha", active: true, score: null }, { name: "Beta", active: false, score: 2 }]);
+    assert.ok(fixes.some((f) => /loose JSON/.test(f)));
+  });
+
+  test("finds nested rows, flattens objects, strips HTML", () => {
+    const { rows, fixes } = prep({ payload: { entries: [
+      { t: "<b>Hi</b> there", meta: { tag: "a" }, _links: { self: "x" } },
+      { t: "plain", meta: { tag: "b" } },
+    ] } });
+    assert.deepEqual(rows, [{ t: "Hi there", "meta.tag": "a" }, { t: "plain", "meta.tag": "b" }]);
+    assert.ok(fixes.some((f) => /payload\.entries/.test(f)));
+    assert.ok(fixes.some((f) => /HTML stripped/.test(f)));
+  });
+
+  test("zips equal-length columns into rows", () => {
+    const { rows } = prep({ hourly: { time: ["2026-01-01T00:00", "2026-01-01T01:00"], temp: [3.1, 2.8] } });
+    assert.equal(rows.length, 2);
+    assert.equal(rows[1].temp, 2.8);
+  });
+
+  test("rejects text that is no data", () => {
+    assert.throws(() => prepare("just a sentence"), /not JSON/);
+  });
+});
+
+suite("schemaSignature", () => {
+  test("deterministic and value-independent", () => {
+    const a = prep(BUGS).desc;
+    const changed = BUGS.map((r, i) => ({ ...r, title: `Other ${i}`, votes: r.votes * 9 }));
+    assert.equal(schemaSignature(a), schemaSignature(prep(BUGS).desc));
+    assert.equal(schemaSignature(a), schemaSignature(prep(changed).desc));
+    assert.match(schemaSignature(a), /^sig_[0-9a-z]{11}$/);
+  });
+
+  test("changes with keys, kinds, order and cardinality bucket", () => {
+    const base = prep(BUGS).desc, sig = schemaSignature(base);
+    assert.notEqual(sig, schemaSignature(prep(RUNS).desc));
+    assert.notEqual(sig, schemaSignature(base.map((d) => (d.key === "votes" ? { ...d, key: "likes" } : d))));
+    assert.notEqual(sig, schemaSignature(base.map((d) => (d.key === "votes" ? { ...d, kind: "short text" } : d))));
+    assert.notEqual(sig, schemaSignature([...base].reverse()));
+    assert.notEqual(sig, schemaSignature(base.map((d) => (d.key === "status" ? { ...d, distinct: d.filled } : d))));
+    // Same bucket ("few"): no change.
+    assert.equal(sig, schemaSignature(base.map((d) => (d.key === "status" ? { ...d, distinct: 2 } : d))));
+  });
+
+  test("hashString/stableStringify are key-order independent", () => {
+    assert.equal(core.stableStringify({ b: 1, a: [{ d: 2, c: 3 }] }), core.stableStringify({ a: [{ c: 3, d: 2 }], b: 1 }));
+    assert.equal(core.hashString("abc"), core.hashString("abc"));
+    assert.notEqual(core.hashString("abc"), core.hashString("abd"));
+  });
+});
+
+// ---- contracts ------------------------------------------------------------------------
+
+suite("design-system contracts", () => {
+  test("compilePolicy keeps built-in presets and parses free text", () => {
+    const p = compilePolicy("swiss_brutalist");
+    assert.equal(p.id, "swiss_brutalist");
+    assert.deepEqual(p.locks.corners, ["sharp"]);
+    const c = compilePolicy("auto", "Never use carousel. Compact monospace, accent: #ff3366, striped rows.");
+    assert.equal(c.id, "auto+custom");
+    assert.deepEqual(c.locks.forbiddenLayouts, ["carousel"]);
+    assert.deepEqual(c.locks.density, ["compact"]);
+    assert.deepEqual(c.locks.typography, ["technical_mono"]);
+    assert.equal(c.tokens["--ds-accent"], "#ff3366");
+    assert.equal(c.tokens["--ds-zebra"], "1");
+    assert.equal(compilePolicy("no-such-preset").id, "auto");
+  });
+
+  test("defineContract validates locks and tokens", () => {
+    const c = defineContract({
+      id: "acme",
+      label: "ACME",
+      directive: "Use the ACME look.",
+      locks: { corners: ["sharp", "wobbly"], surface: "bordered", forbiddenLayouts: ["carousel"], filter_bar: true, density: ["nope"] },
+      tokens: { "--ds-accent": "#0af", "--ds-bad": "red; background:url(x)", "not-a-var": "1", "--ds-border-w": 2 },
+    });
+    assert.equal(c.id, "acme");
+    assert.equal(c.presetId, "acme");
+    assert.deepEqual(c.locks, { corners: ["sharp"], surface: ["bordered"], forbiddenLayouts: ["carousel"], filter_bar: true });
+    assert.deepEqual(c.tokens, { "--ds-accent": "#0af", "--ds-border-w": "2" });
+    assert.ok(c.summary.includes("corners=sharp"));
+    assert.throws(() => defineContract({ id: "Bad Id" }), TypeError);
+    assert.throws(() => defineContract({}), TypeError);
+  });
+
+  test("a defined contract feeds compilePolicy, the schema and tidy", () => {
+    const c = defineContract({ id: "acme", directive: "ACME rules.", locks: { corners: ["pill"], allowedLayouts: ["data_grid", "cards"] } });
+    const layered = compilePolicy(c, "compact density");
+    assert.equal(layered.id, "acme+custom");
+    assert.deepEqual(layered.locks.corners, ["pill"]);
+    assert.deepEqual(layered.locks.density, ["compact"]);
+    assert.match(layered.directive, /ACME rules\.[\s\S]*HOST CUSTOM STYLE CONTRACT/);
+
+    const { desc, rows } = prep(RUNS);
+    const schema = layoutSchema(desc, c);
+    assert.deepEqual(schema.properties.layout.enum, ["data_grid", "cards"]);
+    assert.deepEqual(schema.properties.design.properties.corners.enum, ["pill"]);
+    const fixed = tidy({ layout: "carousel", design: { corners: "sharp" } }, desc, rows, c);
+    assert.equal(fixed.design.corners, "pill");
+    assert.ok(["data_grid", "cards"].includes(fixed.layout));
+    assert.ok(prompt(desc, rows, "", c)[0].content.includes("ACME rules."));
+  });
+
+  test("hashPolicy is stable, order-independent and sensitive to rules", () => {
+    const a = defineContract({ id: "x", directive: "d", locks: { corners: ["sharp"], density: ["compact"] } });
+    const b = defineContract({ id: "x", label: "different label", directive: "d", locks: { density: ["compact"], corners: ["sharp"] } });
+    assert.equal(hashPolicy(a), hashPolicy(b));
+    assert.match(hashPolicy(a), /^pol_[0-9a-z]{11}$/);
+    assert.notEqual(hashPolicy(a), hashPolicy(defineContract({ id: "x", directive: "d", locks: { corners: ["pill"] } })));
+    assert.notEqual(hashPolicy(compilePolicy("auto")), hashPolicy(compilePolicy("auto", "never use kanban")));
+    assert.equal(hashPolicy(null), hashPolicy(compilePolicy("auto")));
+    const all = Object.keys(STYLE_CONTRACTS).map((id) => hashPolicy(compilePolicy(id)));
+    assert.equal(new Set(all).size, all.length);
+  });
+});
+
+// ---- registry ----------------------------------------------------------------------------
+
+const stub = () => ({});
+
+suite("createRegistry", () => {
+  test("register, get, list, unregister", () => {
+    const r = createRegistry({ chart: { description: "A bar chart of one numeric field", render: stub } });
+    r.register("map_view", { description: "Pins on a map", render: stub, selfGrouping: true });
+    assert.deepEqual(r.list(), ["chart", "map_view"]);
+    assert.equal(r.get("map_view").selfGrouping, true);
+    assert.equal(r.get("chart").selfGrouping, false);
+    assert.equal(r.get("missing"), null);
+    assert.equal(r.unregister("chart"), true);
+    assert.deepEqual(r.list(), ["map_view"]);
+    assert.equal(core.isRegistry(r), true);
+  });
+
+  test("validates names and definitions", () => {
+    const r = createRegistry();
+    for (const bad of ["Chart", "x", "1chart", "has space", "a".repeat(33), "none"]) {
+      assert.throws(() => r.register(bad, { description: "d", render: stub }), TypeError, bad);
+    }
+    assert.throws(() => r.register("chart", { render: stub }), /description/);
+    assert.throws(() => r.register("chart", { description: "d" }), /render/);
+    assert.throws(() => r.register("chart", { description: "d", render: stub, when: "yes" }), /when/);
+  });
+
+  test("built-in layout names need { override: true }", () => {
+    const r = createRegistry();
+    assert.throws(() => r.register("cards", { description: "my cards", render: stub }), /built-in/);
+    r.register("cards", { description: "my cards", render: stub }, { override: true });
+    assert.equal(r.get("cards").builtin, true);
+    assert.throws(() => createRegistry({ kanban: { description: "k", render: stub } }), /built-in/);
+    assert.ok(createRegistry({ kanban: { description: "k", render: stub, override: true } }).has("kanban"));
+  });
+
+  test("when() filters availableFor and promptLines; a throwing when() is skipped", () => {
+    const r = createRegistry({
+      chart: { description: "Bar chart", render: stub, when: (desc) => desc.some((d) => d.kind === "number") },
+      gallery3d: { description: "3D poster wall", render: stub, when: (desc) => desc.some((d) => d.kind === "image") },
+      always: { description: "Always fits", render: stub },
+      broken: { description: "Throws", render: stub, when: () => { throw new Error("boom"); } },
+    });
+    const runs = prep(RUNS), notes = prep(NOTES), bugs = prep(BUGS);
+    assert.deepEqual(r.availableFor(runs.desc, runs.rows), ["chart", "always"]);
+    assert.deepEqual(r.availableFor(notes.desc, notes.rows), ["always"]);
+    assert.deepEqual(r.availableFor(bugs.desc, bugs.rows), ["chart", "gallery3d", "always"]);
+    assert.deepEqual(r.promptLines(notes.desc, notes.rows), ["- always: Always fits (custom)"]);
+  });
+
+  test("custom components reach the schema, the prompt and tidy", () => {
+    const r = createRegistry({
+      chart: { description: "Bar chart of a numeric field", render: stub, when: (desc) => desc.some((d) => d.kind === "number") },
+    });
+    const runs = prep(RUNS), notes = prep(NOTES);
+    // exact: eligibility is applied in the schema
+    assert.ok(layoutSchema(runs.desc, null, { schemaMode: "exact", registry: r }).properties.layout.enum.includes("chart"));
+    assert.ok(!layoutSchema(notes.desc, null, { schemaMode: "exact", registry: r }).properties.layout.enum.includes("chart"));
+    // positional: every registered component, independent of the data
+    assert.ok(layoutSchema(notes.desc, null, { registry: r }).properties.layout.enum.includes("chart"));
+    // policy locks apply to custom components too
+    const noChart = compilePolicy(defineContract({ id: "nochart", locks: { forbiddenLayouts: ["chart"] } }));
+    assert.ok(!layoutSchema(runs.desc, noChart, { registry: r }).properties.layout.enum.includes("chart"));
+    // prompt lists it only where eligible and allowed
+    assert.match(prompt(runs.desc, runs.rows, "", null, { registry: r })[0].content, /- chart: Bar chart of a numeric field \(custom\)/);
+    assert.doesNotMatch(prompt(notes.desc, notes.rows, "", null, { registry: r })[0].content, /- chart:/);
+    assert.doesNotMatch(prompt(runs.desc, runs.rows, "", noChart, { registry: r })[0].content, /- chart:/);
+    // tidy keeps an eligible custom layout and replaces an ineligible one
+    assert.equal(tidy({ layout: "chart" }, runs.desc, runs.rows, null, { registry: r }).layout, "chart");
+    assert.notEqual(tidy({ layout: "chart" }, notes.desc, notes.rows, null, { registry: r }).layout, "chart");
+    assert.notEqual(tidy({ layout: "chart" }, runs.desc, runs.rows).layout, "chart");
+  });
+});
+
+// ---- positional schema ---------------------------------------------------------------------
+
+suite("positional schema mode", () => {
+  const datasets = [BUGS, RUNS, NOTES, [{ value: 1 }, { value: 2 }]].map(prep);
+
+  test("constants", () => {
+    assert.equal(MAX_SLOTS, 16);
+    assert.equal(SLOT_IDS.length, 16);
+    assert.equal(SLOT_IDS[0], "f0");
+    assert.equal(SLOT_IDS[15], "f15");
+  });
+
+  test("the schema is identical across completely different datasets", () => {
+    const schemas = datasets.map(({ desc }) => JSON.stringify(layoutSchema(desc)));
+    for (const s of schemas) assert.equal(s, schemas[0]);
+    const [schemaA, schemaB] = [layoutSchema(datasets[0].desc), layoutSchema(datasets[2].desc)];
+    assert.equal(JSON.stringify(schemaA), JSON.stringify(schemaB));
+    // explicit mode, a policy and a registry keep it dataset-independent
+    const p = compilePolicy("mission_control");
+    const r = createRegistry({ chart: { description: "c", render: stub, when: (d) => d.some((x) => x.kind === "number") } });
+    const withOpts = datasets.map(({ desc }) => JSON.stringify(layoutSchema(desc, p, { schemaMode: "positional", registry: r })));
+    for (const s of withOpts) assert.equal(s, withOpts[0]);
+    assert.equal(JSON.stringify(layoutSchema(null, p, { registry: r })), withOpts[0]);
+  });
+
+  test("slots are fixed enums; layouts are not filtered by the data", () => {
+    const s = layoutSchema(datasets[2].desc).properties;
+    assert.deepEqual(s.primary.enum, [...SLOT_IDS]);
+    assert.deepEqual(s.image.enum, [...SLOT_IDS, NONE]);
+    assert.deepEqual(s.columns.items.enum, [...SLOT_IDS]);
+    assert.deepEqual(s.layout.enum, [...LAYOUTS]);
+    assert.deepEqual(layoutSchema(datasets[0].desc, compilePolicy("editorial_broadsheet")).properties.layout.enum,
+      LAYOUTS.filter((l) => l !== "kanban"));
+  });
+
+  test("the prompt names fields by slot and asks for slot ids", () => {
+    const { desc, rows } = datasets[0];
+    const [system, user] = prompt(desc, rows, "worst first");
+    assert.match(user.content, /^4 rows\. Fields:\n- f0 \(id\): short text, unique per row, e\.g\. "bug-1"/);
+    assert.match(user.content, /- f4 \(shot\): image/);
+    assert.match(user.content, /The viewer asks: worst first/);
+    assert.match(system.content, /slot ids \(f0, f1, …\) only/);
+    assert.match(system.content, /f0…f6/);
+  });
+
+  test("encodePositional maps keys ↔ slots", () => {
+    const { desc } = datasets[0];
+    const { slotToKey, keyToSlot, slotDesc } = encodePositional(desc);
+    assert.equal(slotToKey.f1, "title");
+    assert.equal(keyToSlot.shot, "f4");
+    assert.equal(slotDesc[4].key, "f4");
+    assert.equal(slotDesc[4].field, "shot");
+    assert.equal(slotDesc[4].kind, "image");
+    const many = Array.from({ length: 20 }, (_, i) => ({ key: `k${i}`, kind: "number", distinct: 3, filled: 3, sample: "1" }));
+    assert.equal(Object.keys(encodePositional(many).slotToKey).length, MAX_SLOTS);
+    // hostile keys stay plain data
+    const odd = encodePositional([{ key: "__proto__", kind: "short text", distinct: 2, filled: 2, sample: "a" }]);
+    assert.equal(odd.keyToSlot.__proto__, "f0");
+    assert.equal(Object.getPrototypeOf(odd.keyToSlot), Object.prototype);
+  });
+
+  test("decodePositional round-trips a real spec", () => {
+    const { desc, rows } = datasets[0];
+    const real = heuristic(desc, rows);
+    const slots = toPositional(real, desc);
+    assert.equal(slots.primary, "f1");
+    assert.equal(slots.image, "f4");
+    assert.ok(slots.columns.every((c) => SLOT_IDS.includes(c)));
+    const back = decodePositional(slots, desc);
+    assert.deepEqual({ ...back }, real);
+    assert.deepEqual(JSON.parse(JSON.stringify(back)), real);
+    // decoding again is a no-op (even if a dataset has keys named like slots)
+    assert.equal(decodePositional(back, desc), back);
+  });
+
+  test("decodePositional repairs out-of-range slots and kind mismatches", () => {
+    const { desc } = datasets[0]; // f0 id, f1 title, f2 status, f3 severity, f4 shot, f5 submitted, f6 votes
+    const raw = {
+      layout: "carousel", primary: "f4", secondary: "f1", badge: "f6", image: "f1", date: "f9",
+      metric_field: "f6", columns: ["f1", "f15", "f1", "f6", "bogus"], sort_by: "f4", group_by: "f2",
+    };
+    const out = decodePositional(raw, desc);
+    assert.equal(out.primary, "id");             // image is not readable → first readable field
+    assert.equal(out.secondary, "title");
+    assert.equal(out.badge, NONE);               // number in badge
+    assert.equal(out.image, NONE);               // text in image
+    assert.equal(out.date, NONE);                // f9 is out of range
+    assert.equal(out.metric_field, "votes");
+    assert.deepEqual(out.columns, ["title", "votes"]);
+    assert.equal(out.sort_by, NONE);             // image cannot sort
+    assert.equal(out.group_by, "status");
+    assert.equal(out.layout, "carousel");
+    const empty = decodePositional({ primary: "f12", columns: ["f13"] }, desc);
+    assert.equal(empty.primary, "id");
+    assert.deepEqual(empty.columns, ["id"]);
+  });
+
+  test("finalizeSpec / tidy({schemaMode:'positional'}) turn model output into a render-ready spec", () => {
+    const { desc, rows } = datasets[2]; // NOTES: heading, body (long text), when (date); no images
+    const raw = {
+      layout: "gallery", design: { aesthetic: "swiss_grid", surface: "glass", density: "compact", corners: "sharp", typography: "grotesk", accent_mode: "subtle_tint" },
+      summary_strip: false, filter_bar: false, title: "Notes", primary: "f0", secondary: "f1", badge: NONE, image: "f3",
+      date: "f2", metric_field: NONE, columns: ["f0", "f2"], sort_by: "f2", sort_desc: true, group_by: NONE, reason: "r",
+    };
+    const a = finalizeSpec(raw, desc, rows);
+    const b = tidy(raw, desc, rows, null, { schemaMode: "positional" });
+    assert.deepEqual(a, b);
+    assert.equal(a.primary, "heading");
+    assert.equal(a.secondary, "body");
+    assert.equal(a.date, "when");
+    assert.equal(a.image, NONE);
+    assert.notEqual(a.layout, "gallery");        // no images: the rules pick a layout that fits
+    assert.ok(layoutSchema(desc, null, { schemaMode: "exact" }).properties.layout.enum.includes(a.layout));
+    // the positional output validates against the exact schema
+    const exact = layoutSchema(desc, null, { schemaMode: "exact" }).properties;
+    for (const k of ["primary", "secondary", "badge", "image", "date", "metric_field", "sort_by", "group_by"]) {
+      assert.ok(exact[k].enum.includes(a[k]), `${k}=${a[k]}`);
+    }
+    assert.ok(a.columns.every((c) => exact.columns.items.enum.includes(c)));
+  });
+
+  test("an unknown schemaMode is rejected", () => {
+    assert.throws(() => layoutSchema(datasets[0].desc, null, { schemaMode: "fuzzy" }), TypeError);
+  });
+});
+
+// ---- exact mode ----------------------------------------------------------------------------
+
+suite("exact schema mode", () => {
+  test("enums hold this dataset's keys, filtered by kind", () => {
+    const { desc } = prep(BUGS);
+    const s = layoutSchema(desc, null, { schemaMode: "exact" }).properties;
+    assert.deepEqual(s.image.enum, ["shot", NONE]);
+    assert.deepEqual(s.date.enum, ["submitted", NONE]);
+    assert.deepEqual(s.metric_field.enum, ["votes", NONE]);
+    assert.ok(!s.primary.enum.includes("shot"));
+    assert.ok(s.layout.enum.includes("gallery"));
+    const notes = layoutSchema(prep(NOTES).desc, null, { schemaMode: "exact" }).properties;
+    assert.ok(!notes.layout.enum.includes("gallery"));
+    assert.ok(notes.layout.enum.includes("timeline"));
+    const runsLayouts = layoutSchema(prep(RUNS).desc, null, { schemaMode: "exact" }).properties.layout.enum;
+    assert.ok(!runsLayouts.includes("timeline") && !runsLayouts.includes("gallery"));
+  });
+
+  test("the schema differs across datasets", () => {
+    assert.notEqual(
+      JSON.stringify(layoutSchema(prep(BUGS).desc, null, { schemaMode: "exact" })),
+      JSON.stringify(layoutSchema(prep(RUNS).desc, null, { schemaMode: "exact" })),
+    );
+  });
+
+  test("byte-identical to the original page's spec.js (fine-tuned checkpoint format)", async (t) => {
+    let legacy, samples;
+    try {
+      legacy = await import("../spec.js");
+      samples = await import("../samples.js");
+    } catch {
+      t.skip("root spec.js/samples.js not present");
+      return;
+    }
+    const datasets = [...Object.values(samples.SAMPLES), ...Object.values(samples.BROKEN)];
+    for (const input of datasets) {
+      const { desc, rows } = prep(input);
+      for (const id of Object.keys(STYLE_CONTRACTS)) {
+        for (const text of ["", "never use carousel; compact monospace; accent: #ff0000"]) {
+          const p = compilePolicy(id, text);
+          assert.equal(JSON.stringify(layoutSchema(desc, p, { schemaMode: "exact" })), JSON.stringify(legacy.layoutSchema(desc, p)));
+          assert.equal(JSON.stringify(prompt(desc, rows, "a hint", p, { schemaMode: "exact" })), JSON.stringify(legacy.prompt(desc, rows, "a hint", p)));
+          assert.deepEqual(heuristic(desc, rows, p), legacy.heuristic(desc, rows, p));
+        }
+      }
+    }
+  });
+
+  test("prompt uses real keys", () => {
+    const { desc, rows } = prep(BUGS);
+    const [system, user] = prompt(desc, rows, "", null, { schemaMode: "exact" });
+    assert.match(user.content, /\n- title: short text/);
+    assert.doesNotMatch(system.content, /slot ids/);
+  });
+});
+
+// ---- tidy & heuristic ------------------------------------------------------------------------
+
+suite("tidy", () => {
+  const { desc, rows } = prep(BUGS);
+
+  test("upgrades a legacy v1 { style } spec", () => {
+    const out = tidy({ layout: "cards", style: "terminal", primary: "title", columns: ["title"] }, desc, rows);
+    assert.equal(out.design.aesthetic, "cyber_terminal");
+    assert.equal(out.design.typography, "technical_mono");
+    assert.equal(out.metric_field, NONE);
+    assert.equal(typeof out.summary_strip, "boolean");
+    assert.equal(out.filter_bar, false); // 4 rows < 6
+  });
+
+  test("re-applies contract locks", () => {
+    const p = compilePolicy("mission_control");
+    const out = tidy({ layout: "data_grid", design: { aesthetic: "frosted_glass", corners: "pill" }, summary_strip: false, filter_bar: false, primary: "title" }, desc, rows, p);
+    assert.equal(out.design.aesthetic, "cyber_terminal");
+    assert.equal(out.design.corners, "sharp");
+    assert.equal(out.summary_strip, true);
+    assert.equal(out.filter_bar, true);
+  });
+
+  test("rejects unknown design values and unique-per-row groupings", () => {
+    const out = tidy({ layout: "cards", design: { aesthetic: "vaporwave" }, primary: "title", badge: "id", group_by: "id" }, desc, rows);
+    assert.equal(out.design.aesthetic, core.DEFAULT_DESIGN.aesthetic);
+    assert.equal(out.badge, NONE);
+    assert.equal(out.group_by, NONE);
+  });
+
+  test("tabs/kanban get a category, or fall back", () => {
+    assert.equal(tidy({ layout: "kanban", primary: "title", group_by: NONE }, desc, rows).group_by, "status");
+    const plain = prep([{ a: "x1", b: 1 }, { a: "x2", b: 2 }, { a: "x3", b: 3 }]);
+    const out = tidy({ layout: "tabs", primary: "a", group_by: NONE }, plain.desc, plain.rows);
+    assert.ok(!["tabs", "kanban"].includes(out.layout));
+  });
+
+  test("dedupes and caps columns, drops unknown keys", () => {
+    const out = tidy({ layout: "data_grid", primary: "title", columns: ["title", "title", "nope", "id", "status", "severity", "votes", "submitted", "shot"] }, desc, rows);
+    assert.deepEqual(out.columns, ["title", "id", "status", "severity", "votes", "submitted"]);
+  });
+
+  test("without schemaMode, slot-like values are not decoded", () => {
+    const slotKeyed = prep([{ f0: "a", f1: 1 }, { f0: "b", f1: 2 }]);
+    const out = tidy({ layout: "cards", primary: "f0", metric_field: "f1", columns: ["f0", "f1"] }, slotKeyed.desc, slotKeyed.rows);
+    assert.equal(out.primary, "f0");
+    assert.equal(out.metric_field, "f1");
+  });
+});
+
+suite("heuristic", () => {
+  const all = (d) => layoutSchema(d.desc, null, { schemaMode: "exact" }).properties;
+
+  test("picks layouts from the data", () => {
+    assert.equal(heuristic(prep(BUGS).desc, prep(BUGS).rows).layout, "carousel");      // images
+    assert.equal(heuristic(prep(RUNS).desc, prep(RUNS).rows).layout, "data_grid");     // numbers
+    const notes = prep(NOTES);
+    assert.equal(heuristic(notes.desc, notes.rows).layout, "split_panel");             // long text, < 5 rows
+    const kan = prep([
+      { task: "a", status: "todo" }, { task: "b", status: "done" }, { task: "c", status: "todo" }, { task: "d", status: "doing" },
+    ]);
+    const k = heuristic(kan.desc, kan.rows);
+    assert.equal(k.layout, "kanban");
+    assert.equal(k.group_by, "status");
+  });
+
+  test("output always fits the exact schema", () => {
+    for (const data of [BUGS, RUNS, NOTES]) {
+      const d = prep(data), spec = heuristic(d.desc, d.rows), s = all(d);
+      assert.ok(s.layout.enum.includes(spec.layout));
+      for (const k of ["primary", "secondary", "badge", "image", "date", "metric_field", "sort_by", "group_by"]) {
+        assert.ok(s[k].enum.includes(spec[k]), `${k}=${spec[k]}`);
+      }
+      assert.deepEqual(Object.keys(spec).sort(), Object.keys(layoutSchema(d.desc).properties).sort());
+    }
+  });
+
+  test("respects contract locks and preferred layouts", () => {
+    const d = prep(BUGS);
+    const glass = heuristic(d.desc, d.rows, compilePolicy("spatial_glass"));
+    assert.equal(glass.layout, "carousel");
+    assert.equal(glass.design.surface, "glass");
+    assert.equal(glass.summary_strip, true);
+    const noCarousel = heuristic(d.desc, d.rows, compilePolicy("swiss_brutalist"));
+    assert.notEqual(noCarousel.layout, "carousel");
+    assert.deepEqual(noCarousel.design.corners, "sharp");
+  });
+
+  test("can prefer a custom component", () => {
+    const r = createRegistry({ chart: { description: "Bar chart", render: stub } });
+    const c = defineContract({ id: "charts", locks: { preferredLayouts: ["chart", "data_grid"] } });
+    const d = prep(RUNS);
+    assert.equal(heuristic(d.desc, d.rows, c, { registry: r }).layout, "chart");
+    assert.equal(heuristic(d.desc, d.rows, c).layout, "data_grid");
+  });
+
+  test("accepts a row count instead of rows", () => {
+    const d = prep(RUNS);
+    assert.deepEqual(heuristic(d.desc, d.rows.length), heuristic(d.desc, d.rows));
+  });
+});
+
+suite("core barrel", () => {
+  test("exports the public API", () => {
+    for (const name of [
+      "parseLoose", "findRows", "flatten", "normalize", "isImage", "isDate", "describe", "forModel", "prepare", "schemaSignature",
+      "LAYOUTS", "AESTHETICS", "SURFACES", "DENSITIES", "CORNERS", "TYPOGRAPHIES", "ACCENT_MODES", "DEFAULT_DESIGN",
+      "STYLE_CONTRACTS", "compilePolicy", "summarizeLocks", "defineContract", "hashPolicy",
+      "createRegistry", "NONE", "MAX_SLOTS", "SLOT_IDS", "encodePositional", "decodePositional", "layoutSchema", "prompt", "tidy", "heuristic", "STYLES",
+    ]) assert.ok(name in core, name);
+    assert.deepEqual([...BUILTIN_LAYOUTS], [...LAYOUTS]);
+  });
+});
