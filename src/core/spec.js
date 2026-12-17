@@ -81,7 +81,10 @@ export function layoutChoices(desc, policy = null, opts = {}) {
   const registry = opts.registry || null;
   const builtins = mode === "positional" ? [...LAYOUTS] : dataLayouts(desc || []);
   const customs = registry
-    ? (mode === "positional" ? registry.list() : registry.availableFor(desc || [], opts.rows)).filter((n) => !LAYOUTS.includes(n))
+    ? (mode === "positional"
+        ? (typeof registry.list === "function" ? registry.list() : [])
+        : (typeof registry.availableFor === "function" ? registry.availableFor(desc || [], opts.rows) : [])
+      ).filter((n) => !LAYOUTS.includes(n))
     : [];
   let layouts = [...builtins, ...customs];
 
@@ -277,7 +280,7 @@ export function prompt(desc, rows, hint, policy = null, opts = {}) {
   // Custom components this data qualifies for, minus any the contract rules out.
   const registry = opts.registry || null;
   let custom = "";
-  if (registry) {
+  if (registry && typeof registry.availableFor === "function") {
     const rowList = Array.isArray(rows) ? rows : undefined;
     const allowed = new Set(layoutChoices(shown, p, { schemaMode: "exact", registry, rows: rowList }));
     const lines = registry.availableFor(shown, rowList)

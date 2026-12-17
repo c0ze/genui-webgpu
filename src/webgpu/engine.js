@@ -590,6 +590,33 @@ export class GenUIEngine extends BaseTarget {
     return { spec: core.heuristic(desc, rows, policy, { registry }), source: "rules", cached: false, ms: 0, ...extra };
   }
 
+  /** Read-only cache lookup so an element can show a 0 ms cached spec before loading a model. */
+  async peekCache({ desc, rows = [], hint = "", policy = null, registry = null, schemaMode } = {}) {
+    if (!this.cache || !Array.isArray(desc) || !desc.length) return null;
+    const modelId = this.ready ? this.modelId : (this.options.model || null);
+    if (!modelId) return null;
+    const core = await this.core();
+    const mode = this.resolveSchemaMode(modelId, schemaMode);
+    const key = this.cache.makeKey({
+      schemaSig: core.schemaSignature(desc),
+      policyHash: policy ? core.hashPolicy(policy) : "auto",
+      hint,
+      modelId,
+      schemaMode: mode,
+      registryKey: registryKey(registry),
+    });
+    const hit = await this.cache.get(key).catch(() => undefined);
+    if (!hit || !hit.spec) return null;
+    return this.finish({
+      spec: core.tidy(hit.spec, desc, rows, policy, { registry }),
+      source: "cache",
+      model: hit.source,
+      schemaMode: hit.schemaMode || mode,
+      cached: true,
+      ms: 0,
+    });
+  }
+
   /**
    * Generate a MiniUI spec for prepared data.
    * @returns {Promise<{spec, source, cached, ms, tokens?, promptTokens?, tps?, schemaMode?, error?}>}

@@ -65,10 +65,16 @@ function loadEngine(engine, model) {
 
 function statusFor(res) {
   if (!res) return { state: "rules", text: "rules" };
+  if (res.source === "rules") {
+    return res.error
+      ? { state: "error", text: "rules · model failed" }
+      : { state: "rules", text: "rules" };
+  }
   if (res.cached) return { state: "cached", text: `cached ${Math.round(res.ms ?? 0)}ms` };
-  if (Number.isFinite(res.tps) && res.tps > 0) return { state: "model", text: `WebGPU ${Math.round(res.tps)} tok/s` };
-  if (Number.isFinite(res.ms)) return { state: "model", text: `WebGPU ${Math.round(res.ms)}ms` };
-  return { state: "model", text: "WebGPU" };
+  const label = res.source === "remote" ? "remote" : "WebGPU";
+  if (Number.isFinite(res.tps) && res.tps > 0) return { state: "model", text: `${label} ${Math.round(res.tps)} tok/s` };
+  if (Number.isFinite(res.ms)) return { state: "model", text: `${label} ${Math.round(res.ms)}ms` };
+  return { state: "model", text: label };
 }
 
 let cssSheet = null; // shared constructable sheet when cssText is provided
@@ -329,7 +335,17 @@ export class GenUIElement extends Base {
         ? { state: "upgrading", text: state === "ready" ? "rules · upgrading…" : "rules · loading model…" }
         : { state: "rules", text: engine ? "rules · model idle" : "rules" });
       this.#emit("genui:spec", { spec: rulesSpec, source: "rules", cached: false, ms: 0 });
-      if (!willAsk) return;
+      if (!willAsk) {
+        if (engine && typeof engine.peekCache === "function") {
+          const hit = await engine.peekCache({ desc, rows, hint, policy, registry, schemaMode });
+          if (!stale() && hit?.spec) {
+            const spec = this.#forceLayout(hit.spec);
+            this.#show(spec, "cache", statusFor(hit));
+            this.#emit("genui:spec", { spec, source: "cache", cached: true, ms: 0, raw: hit.model || hit.source });
+          }
+        }
+        return;
+      }
 
       if (state !== "ready") {
         await loadEngine(engine, this.getAttribute("model") || undefined);
@@ -341,10 +357,11 @@ export class GenUIElement extends Base {
       if (stale()) return;
       if (!res || !res.spec || typeof res.spec !== "object") throw new Error("engine returned no spec");
       const spec = this.#forceLayout(res.spec);
-      this.#show(spec, res.cached ? "cache" : "model", statusFor(res));
+      const specSource = res.source === "rules" ? "rules" : res.cached ? "cache" : "model";
+      this.#show(spec, specSource, statusFor(res));
       this.#emit("genui:spec", {
         spec,
-        source: res.cached ? "cache" : "model",
+        source: specSource,
         cached: !!res.cached,
         ms: res.ms,
         tokens: res.tokens,

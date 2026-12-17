@@ -45,7 +45,8 @@ export function createGenUI(config = {}) {
     // Built on first use, so pages that only render never load WebLLM.
     get engine() {
       if (!engine && config.engine !== false) {
-        engine = createEngine({ model: config.model, schemaMode, registry, contract, ...engineOptions });
+        const modeOpt = config.schemaMode ? { schemaMode: config.schemaMode } : {};
+        engine = createEngine({ model: config.model, ...modeOpt, registry, contract, ...engineOptions });
       }
       return engine;
     },
@@ -54,7 +55,7 @@ export function createGenUI(config = {}) {
     prompt: (desc, rows, hint = "", extra = {}) => prompt(desc, rows, hint, contract, { ...opts, ...extra }),
     heuristic: (desc, rows) => heuristic(desc, rows, contract, { registry }),
     finalize: (raw, desc, rows, extra = {}) => finalizeSpec(raw, desc, rows, contract, { ...opts, ...extra }),
-    render: (spec, rows, target, extra = {}) => renderSpec(spec, rows, target, contract, { registry, ...extra }),
+    render: (spec, rows, target, extra = {}) => renderSpec(spec, rows, target, { policy: contract, registry, ...extra }),
     defineElement: (tagName) => registerGenUIElement(tagName),
   };
 }
