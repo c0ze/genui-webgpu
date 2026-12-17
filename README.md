@@ -27,13 +27,28 @@ the machine and nothing is billed per view.
 ## Quickstart
 
 ```sh
-npm install miniui-gen
-# optional: npm install @mlc-ai/web-llm react
+npm install github:c0ze/genui-webgpu   # from GitHub
+npm install miniui-gen                 # from the npm registry, once published there
 ```
+
+Optional peers: `react` for the `<GenUI />` wrapper, and `@mlc-ai/web-llm`
+only if you self-host WebLLM through `webllmUrl` (by default the engine imports
+WebLLM 0.2.88 from jsDelivr at runtime). With a bundler (Vite, webpack,
+esbuild) the bare `miniui-gen/...` imports below just work.
 
 ### Drop-in HTML
 
+Without a bundler, an import map tells the browser where the bare specifiers
+live. Serve the package from your own origin: the model's SharedWorker and
+worker scripts must be same-origin with the page.
+
 ```html
+<script type="importmap">
+{ "imports": {
+    "miniui-gen/components": "/node_modules/miniui-gen/src/components/index.js",
+    "miniui-gen/webgpu": "/node_modules/miniui-gen/src/webgpu/index.js"
+} }
+</script>
 <script type="module">
   import { registerGenUIElement } from "miniui-gen/components";
   import { createEngine } from "miniui-gen/webgpu";
@@ -105,13 +120,16 @@ the prompt, so the model can choose them like built-ins (only for data their
 
 ### React
 
-```js
+```jsx
 import { GenUI } from "miniui-gen/react";   // no JSX needed inside the package
 
 <GenUI data={rows} contract="editorial_broadsheet" hint="newest first"
        engine={engine} registry={registry} actions={actions}
-       onSelect={(row) => navigate(`/items/${row.id}`)} />
+       onSelect={({ row }) => navigate(`/items/${row.id}`)} />
 ```
+
+Callbacks receive the event's `detail` (`{ row, index }` for `onSelect`,
+`{ action, row, index }` for `onAction`) and the DOM event as a second argument.
 
 ### Without WebGPU
 
@@ -129,7 +147,23 @@ const engine = createEngine({
 
 The server gets the field description (never the rows unless you send them)
 and the exact-key JSON schema to constrain its own model. Its answer is tidied
-and cached like a local one.
+and cached like a local one. Remote answers are cached per engine and per
+`remoteFallback` function; give engines that call the same server the same
+`remoteCacheKey` to share them.
+
+### Engine options worth knowing
+
+| option | |
+|---|---|
+| `contract`, `registry` | defaults for `generate()` / `peekCache()` when a call omits `policy` / `registry` (`createGenUI()` sets both) |
+| `namespace` | prefix for every cache key, for apps that share an origin (several projects on one GitHub Pages site) |
+| `remoteCacheKey` | share remote answers between engines on purpose |
+| `timeoutMs` | per answer, default 90 s |
+| `loadTimeoutMs` | per model-load step (WebLLM import, worker start, weights), default 180 s |
+| `webllmUrl` | WebLLM ESM build; must be same-origin or on jsDelivr, esm.sh or unpkg (https) |
+| `allowUntrustedWebllmUrl` | lift that origin check |
+
+`engine.hasRemoteFallback` says whether a `remoteFallback` is set.
 
 ### Style contracts
 
@@ -193,7 +227,11 @@ get `positional`. Positional mode has not been benchmarked in the browser yet.
 **One model per origin.** The engine runs WebLLM in a `SharedWorker`: every
 tab and every `<gen-ui>` on a page share one loaded model instead of loading
 1 GB each. Requests are queued, so two elements asking at once never
-interleave. Where a SharedWorker cannot reach WebGPU, the engine falls back to a
+interleave; model loads and switches join the same queue, so an answer is
+always labelled and cached under the model that produced it, and `dispose()`
+cancels a pending load instead of letting it finish. The WebLLM build is part
+of the worker's script URL, and the worker reloads a model when its appConfig
+entry (weights URL, model library) changes, not only its id. Where a SharedWorker cannot reach WebGPU, the engine falls back to a
 dedicated module worker. Each answer gets 90 s; on a timeout or a dead grammar
 compiler the engine restarts the worker, reloads the model from the browser's
 cache and asks once more. A lost GPU device drops the engine and keeps the
@@ -201,8 +239,9 @@ rules' view.
 
 **Spec cache.** `SpecCache` stores finished specs in IndexedDB
 (`miniui-gen-spec-cache` / `specs`), keyed by the data's shape
-(`schemaSignature`), the contract (`hashPolicy`), the hint, the model, the
-schema mode and the registered components. Entries live 7 days; the store keeps
+(`schemaSignature`), the contract (`hashPolicy`), the hint, the model and a
+hash of its configuration, the schema mode, the registered components and the
+optional `namespace`. Entries live 7 days; the store keeps
 the 500 most recently used. In Node, SSR or a private window it falls back to
 memory.
 
@@ -292,8 +331,10 @@ npm test            # node --test test/*.test.mjs
 npm run pack:check  # what npm would publish
 ```
 
-CI runs both on Node 22 and 24. The Pages workflow publishes `demo/`, `src/`
-and `types/` with a redirect from the site root to `demo/`.
+CI runs both on Node 22 and 24, with `REQUIRE_CHROME=1` so the headless
+Chrome suite (`test/dom.test.mjs`) fails instead of skipping when no browser is
+found. The Pages workflow publishes `demo/`, `src/` and `types/` with a
+redirect from the site root to `demo/`.
 
 ## Repository
 

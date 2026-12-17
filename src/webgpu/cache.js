@@ -1,8 +1,10 @@
 // SpecCache: a persistent cache of generated MiniUI specs.
 //
 // A spec depends only on the shape of the data (schemaSignature), the style
-// contract (hashPolicy), the viewer's hint, the model, the schema mode and the
-// registered custom components. Once one is generated, the same view can be
+// contract (hashPolicy), the viewer's hint, the model (and the hash of its
+// effective configuration, so new weights under an old id miss), the schema
+// mode and the registered custom components. A `namespace` separates apps
+// that share one origin (several projects on one GitHub Pages user site). Once one is generated, the same view can be
 // drawn on the next visit in 0 ms without touching the GPU.
 //
 // Storage is IndexedDB (db "miniui-gen-spec-cache", store "specs") in the
@@ -15,7 +17,7 @@ export const CACHE_DB = "miniui-gen-spec-cache";
 export const CACHE_STORE = "specs";
 export const DEFAULT_TTL_MS = 7 * 86_400_000;
 export const DEFAULT_MAX_ENTRIES = 500;
-const KEY_VERSION = "v1";
+const KEY_VERSION = "v2";
 
 // cyrb53: a fast, well-distributed 53-bit string hash (public domain).
 export function hashString(str, seed = 0) {
@@ -149,8 +151,10 @@ export class SpecCache {
    * @param {boolean} [options.memoryOnly] skip IndexedDB entirely
    * @param {IDBFactory|null} [options.indexedDB] injectable factory
    * @param {() => number} [options.now]   injectable clock (tests)
+   * @param {string} [options.namespace]   prefix for every key (apps sharing an origin)
    */
   constructor(options = {}) {
+    this.namespace = options.namespace ? String(options.namespace) : "";
     this.dbName = options.dbName || CACHE_DB;
     this.storeName = options.storeName || CACHE_STORE;
     this.maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
@@ -179,10 +183,24 @@ export class SpecCache {
     }
   }
 
-  /** Stable cache key for one generation request. */
-  makeKey({ schemaSig = "", policyHash = "auto", hint = "", modelId = "rules", schemaMode = "positional", registryKey = "" } = {}) {
-    const parts = [KEY_VERSION, modelId, schemaMode, schemaSig, policyHash, registryKey, normHint(hint)];
-    return `${KEY_VERSION}:${modelId}:${schemaMode}:${hashString(JSON.stringify(parts))}`;
+  /**
+   * Stable cache key for one generation request. `namespace` is joined to the
+   * cache's own namespace; `modelConfigHash` identifies the model's weights and
+   * library (see modelConfigHash() in config.js).
+   */
+  makeKey({
+    schemaSig = "",
+    policyHash = "auto",
+    hint = "",
+    modelId = "rules",
+    schemaMode = "positional",
+    registryKey = "",
+    namespace = "",
+    modelConfigHash = "",
+  } = {}) {
+    const ns = [this.namespace, namespace ? String(namespace) : ""].filter(Boolean).join("/");
+    const parts = [KEY_VERSION, ns, modelId, modelConfigHash, schemaMode, schemaSig, policyHash, registryKey, normHint(hint)];
+    return `${KEY_VERSION}:${ns ? `${encodeURIComponent(ns)}:` : ""}${modelId}:${schemaMode}:${hashString(JSON.stringify(parts))}`;
   }
 
   async get(key) {
@@ -226,6 +244,7 @@ export class SpecCache {
       backend: this.backend.name,
       dbName: this.dbName,
       storeName: this.storeName,
+      namespace: this.namespace,
       entries,
       maxEntries: this.maxEntries,
       ttlMs: this.ttlMs,

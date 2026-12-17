@@ -5,6 +5,8 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# GitHub's Pages starter permissions: configure-pages (build) reads the Pages
+# site; deploy-pages needs pages: write and an OIDC token.
 permissions:
   contents: read
   pages: write
@@ -20,6 +22,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+        # Pages must be enabled with "GitHub Actions" as the source
+        # (Settings → Pages, or: gh api -X POST repos/{owner}/{repo}/pages -f build_type=workflow).
       - name: Stage the site
         # Only the demo and the package sources it imports (../src/...). The
         # fine-tuned weights (models/) are git-ignored and never published, so

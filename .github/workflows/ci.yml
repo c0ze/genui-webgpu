@@ -23,7 +23,23 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Syntax check (src, demo)
         run: find src demo -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Locate Chrome
+        # test/dom.test.mjs skips without a browser; in CI a missing Chrome is
+        # a failure, not a skip.
+        run: |
+          set -euo pipefail
+          for c in google-chrome-stable google-chrome chromium chromium-browser; do
+            if command -v "$c" >/dev/null 2>&1; then
+              echo "CHROME_BIN=$(command -v "$c")" >> "$GITHUB_ENV"
+              "$c" --version
+              exit 0
+            fi
+          done
+          echo "::error::No Chrome/Chromium on the runner: the DOM suite would be skipped" >&2
+          exit 1
       - name: Test
+        env:
+          REQUIRE_CHROME: "1"
         run: npm test
       - name: Pack (dry run)
         run: npm pack --dry-run

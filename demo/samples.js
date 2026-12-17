@@ -79,7 +79,8 @@ export const SAMPLES = {
 // Public JSON APIs with CORS, no key. Fetched by the browser, as they are.
 export const SOURCES = {
   "Star Wars people (SWAPI)": "https://swapi.dev/api/people/",
-  "Star Wars films (swapi.tech)": "https://swapi.tech/api/films",
+  // www. host: the bare swapi.tech domain redirects without CORS headers.
+  "Star Wars films (swapi.tech)": "https://www.swapi.tech/api/films",
   "Studio Ghibli films": "https://ghibliapi.vercel.app/films",
   "Rick and Morty characters": "https://rickandmortyapi.com/api/character",
   "TV shows (TVmaze)": "https://api.tvmaze.com/shows?page=1",
