@@ -1,332 +1,330 @@
-# Local GenUI (prototype)
+# miniui-gen
 
-The backend returns plain JSON. A small model running in the browser, on WebGPU,
-decides how to show it. The page then draws it with its own components. No
-model call leaves the machine and nothing is billed per view.
+[![CI](https://github.com/c0ze/genui-webgpu/actions/workflows/ci.yml/badge.svg)](https://github.com/c0ze/genui-webgpu/actions/workflows/ci.yml)
+[![Pages](https://github.com/c0ze/genui-webgpu/actions/workflows/pages.yml/badge.svg)](https://c0ze.github.io/genui-webgpu/)
 
-Throwaway spike, 2026-12-01. It follows the Reliquary MCP Apps view (Reliquary
-0.5.3), where the host's model is already in the loop. Here the model runs on
-the viewer's GPU.
+Your backend returns plain JSON. `miniui-gen` turns it into an interactive UI
+in the browser. A small model on the viewer's GPU (WebLLM on WebGPU) picks the
+component, the fields and the design tokens; a JSON grammar makes sure it can
+only pick things that exist and that your design system allows. Nothing leaves
+the machine and nothing is billed per view.
+
+**Live demo: <https://c0ze.github.io/genui-webgpu/>**
+
+- **Instant first frame.** Deterministic rules draw a view at once. The model's
+  answer replaces it when it arrives, and the rules stay if the model fails.
+- **On-brand by construction.** A style contract is compiled into both the
+  system prompt and the grammar, so even a 1.7B model cannot emit a forbidden
+  layout or corner radius.
+- **10 interactive components** (carousel, accordion, tabs, split panel,
+  kanban, bento, data grid, timeline, cards, gallery) plus a KPI strip, a filter
+  bar and inline metric bars, and your own components next to them.
+- **Safe.** The model writes data bindings, never markup. Every record value is
+  set with `textContent`; image URLs are checked before an `<img>` is made.
+- **Zero runtime dependencies.** Native ES modules, no build step. WebLLM and
+  React are optional peers.
+
+## Quickstart
+
+```sh
+npm install miniui-gen
+# optional: npm install @mlc-ai/web-llm react
+```
+
+### Drop-in HTML
+
+```html
+<script type="module">
+  import { registerGenUIElement } from "miniui-gen/components";
+  import { createEngine } from "miniui-gen/webgpu";
+
+  registerGenUIElement();                                  // defines <gen-ui>
+  document.querySelector("gen-ui").engine = createEngine();
+</script>
+
+<gen-ui src="/api/bugs" contract="swiss_brutalist" hint="open issues first" auto-load></gen-ui>
+```
+
+`src` can return strict or loose JSON, JSON lines or CSV; the core repairs it
+(comments, single quotes, trailing commas, numbers stored as text, nested
+result lists, HTML in values) and lists what it repaired.
+
+| Attribute | |
+|---|---|
+| `src` | URL to fetch (or set the `data` property) |
+| `contract` | style contract id, e.g. `swiss_brutalist`, `editorial_broadsheet` |
+| `custom-prompt` | free-text style rules, compiled into locks |
+| `hint` | the viewer's request: "worst runs first", "group by game" |
+| `model` | model id to load (`auto-load`) |
+| `layout` | pin a component, built-in or registered |
+| `schema-mode` | `positional`, `exact`, or omit for the model's default |
+| `auto-load` | load the model on first use instead of waiting for `engine.load()` |
+| `no-shadow` | render in light DOM instead of a shadow root |
+
+Properties: `data`, `actions`, `registry`, `engine`, `policy`, `onSelect`,
+`onAction`. Events (bubbling, composed): `genui:spec`, `genui:select`,
+`genui:action`, `genui:status`, `genui:error`.
+
+### JavaScript: contract, custom components, row actions
+
+```js
+import { createGenUI, defineContract } from "miniui-gen";
+
+const genui = createGenUI({
+  contract: defineContract({
+    id: "acme",
+    directive: "Sharp corners, compact density, monospace labels. Never use carousel.",
+    locks: { corners: ["sharp"], forbiddenLayouts: ["carousel"], summary_strip: true },
+  }),
+  components: {
+    stat_cards: {
+      description: "KPI cards with mean/min/max per numeric field",
+      when: (desc) => desc.filter((d) => d.kind === "number").length >= 2,
+      render: ({ rows }) => buildCards(rows),   // return an HTMLElement
+    },
+  },
+  engine: { preferSharedWorker: true },         // options for createEngine()
+});
+genui.defineElement();
+
+const el = document.querySelector("gen-ui");
+Object.assign(el, { engine: genui.engine, registry: genui.registry, policy: genui.contract });
+el.actions = [
+  { id: "approve", label: "Approve", onClick: (row) => api.approve(row.id) },
+  { id: "delete", label: "Delete", variant: "danger", when: (row) => row.status !== "done" },
+];
+el.addEventListener("genui:select", (e) => openDetail(e.detail.row));
+el.addEventListener("genui:action", (e) => console.log(e.detail.action, e.detail.row));
+el.data = await (await fetch("/api/runs")).json();
+await genui.engine.load();   // the best model this origin can serve
+```
+
+Registered components join the layout enum in the grammar and get a line in
+the prompt, so the model can choose them like built-ins (only for data their
+`when` accepts).
+
+### React
+
+```js
+import { GenUI } from "miniui-gen/react";   // no JSX needed inside the package
+
+<GenUI data={rows} contract="editorial_broadsheet" hint="newest first"
+       engine={engine} registry={registry} actions={actions}
+       onSelect={(row) => navigate(`/items/${row.id}`)} />
+```
+
+### Without WebGPU
+
+Phones and browsers without WebGPU keep the rules' view. Or point them at your
+own server:
+
+```js
+import { createEngine } from "miniui-gen/webgpu";
+
+const engine = createEngine({
+  remoteFallback: async ({ desc, rows, hint, policy, schema }) =>
+    (await fetch("/api/genui-spec", { method: "POST", body: JSON.stringify({ desc, hint, schema }) })).json(),
+});
+```
+
+The server gets the field description (never the rows unless you send them)
+and the exact-key JSON schema to constrain its own model. Its answer is tidied
+and cached like a local one.
+
+### Style contracts
+
+| id | look |
+|---|---|
+| `auto` | the model chooses all six design axes |
+| `swiss_brutalist` | grid, 0 px corners, hard shadow, mono labels |
+| `spatial_glass` | frosted glass, spacious, glow, KPI strip |
+| `editorial_broadsheet` | serif display, hairlines, no shadows |
+| `workbench_retro` | Amiga Workbench 1.3 chrome |
+| `mission_control` | dark console, dashed panels, KPI + filter bar |
+| `tactile_workspace` | elevated panels, pill chrome, filterable |
+
+A contract sets locks on six design axes (aesthetic, surface, density,
+corners, typography, accent mode), on allowed, preferred and forbidden
+layouts, and on the KPI strip and filter bar. Free text such as "sharp 0px
+corners, accent: #e11d48, never use carousel" is parsed into the same locks.
+
+## Packages
+
+| import | contents |
+|---|---|
+| `miniui-gen` | everything, plus `createGenUI()` |
+| `miniui-gen/core` | `prepare`, `schemaSignature`, contracts (`compilePolicy`, `defineContract`, `hashPolicy`), `createRegistry`, `layoutSchema`, `prompt`, `tidy`, `heuristic`, `encodePositional` / `decodePositional`. Runs in Node and workers. |
+| `miniui-gen/components` | `renderSpec`, `GenUIElement`, `registerGenUIElement` |
+| `miniui-gen/webgpu` | `createEngine`, `GenUIEngine`, `SpecCache`, `DEFAULT_MODELS` |
+| `miniui-gen/react` | `GenUI`, `useGenUI` |
+| `miniui-gen/styles.css` | the component styles, if you render without `<gen-ui>` |
 
 ## How it works
 
-1. **Describe the data.** `app.js` flattens the rows one level deep and
-   describes each field: its type (number, boolean, date, image, short or long
-   text), how many distinct values it has, and one example. The model sees only
-   this description, never the rows.
-2. **Build a schema for the answer.** The answer must fit a JSON schema built
-   for this data:
-   - `layout` is one of `cards | list | table | gallery | timeline`.
-   - Every field slot (`primary`, `badge`, `image`, `columns`, `sort_by`,
-     `group_by`, …) is an enum of this data's own keys.
-   - WebLLM compiles the schema to a grammar (XGrammar), so the model cannot
-     name a component or a field that does not exist.
-3. **Render.** The page renders the spec with its five fixed components and
-   sets record text with `textContent` only.
-4. **Fallback.** A rule-based spec draws at once. The model's answer replaces it
-   when it arrives, and the rules' layout stays if the model fails.
-5. **Hint.** The optional box adds a viewer's request to the prompt ("worst runs
-   first", "group by game").
-
-Runtime: WebLLM `@mlc-ai/web-llm@0.2.88` from jsDelivr, running in a module
-Web Worker. Models are the MLC prebuilts (Qwen3 0.6B / 1.7B / 4B, Qwen3.5 2B,
-q4f16). Thinking is off (`extra_body.enable_thinking: false`).
-
-## Run
-
-```sh
-python3 -m http.server 8798 --bind 127.0.0.1   # then open http://localhost:8798/
+```
+raw JSON / CSV / JSON lines
+  │ prepare(): parse, repair, find the rows, flatten, describe each field
+  ▼
+field description (key, kind, distinct count, one sample)   ← the model sees only this
+  ├─► heuristic() ─────────────────────────────► frame 1, 0 ms
+  └─► engine.generate()
+        1. SpecCache (IndexedDB) ──── hit ──────► 0 ms
+        2. WebGPU model in a SharedWorker
+             prompt() + layoutSchema() → XGrammar-constrained JSON
+             → decodePositional() → tidy() → cache
+        3. remoteFallback(), if set
+        4. rules
+  ▼
+renderSpec(): MiniUI components, textContent only
 ```
 
-You need a browser with WebGPU (Chrome or Edge). The model downloads once
-(about 1 GB for Qwen3 1.7B) and is cached by the browser. Without WebGPU the
-page uses the rules only.
+**Positional schema mode.** WebLLM compiles each new JSON schema into a
+grammar. With the data's own keys in the schema, every new dataset costs an
+8–12 s compile, and in WebLLM 0.2.88 the twelfth new schema exhausted the
+grammar compiler's WebAssembly memory (`GrammarMatcherInitError … Aborted()`).
+In positional mode the fields are offered as fixed slots `f0`…`f15` and the
+prompt lists which field each slot holds. The schema then depends only on the
+contract and the registered components, not on the data, so the grammar is
+compiled once and reused. `decodePositional()` maps the slots back and repairs
+any slot of the wrong kind. The fine-tuned checkpoints were trained on exact
+keys, so the engine gives them `exact` mode unless told otherwise; base models
+get `positional`. Positional mode has not been benchmarked in the browser yet.
 
-`tools/bench.mjs` runs every sample in headless Chrome with WebGPU and records
-the specs, timings and screenshots. Run it under the shared GPU lock:
+**One model per origin.** The engine runs WebLLM in a `SharedWorker`: every
+tab and every `<gen-ui>` on a page share one loaded model instead of loading
+1 GB each. Requests are queued, so two elements asking at once never
+interleave. Where a SharedWorker cannot reach WebGPU, the engine falls back to a
+dedicated module worker. Each answer gets 90 s; on a timeout or a dead grammar
+compiler the engine restarts the worker, reloads the model from the browser's
+cache and asks once more. A lost GPU device drops the engine and keeps the
+rules' view.
 
-```sh
-flock -w 900 /tmp/godot-gpu.lock node tools/bench.mjs Qwen3-4B-q4f16_1-MLC bench-out/Qwen3-4B
-```
+**Spec cache.** `SpecCache` stores finished specs in IndexedDB
+(`miniui-gen-spec-cache` / `specs`), keyed by the data's shape
+(`schemaSignature`), the contract (`hashPolicy`), the hint, the model, the
+schema mode and the registered components. Entries live 7 days; the store keeps
+the 500 most recently used. In Node, SSR or a private window it falls back to
+memory.
 
-## Samples
+**Models.** `DEFAULT_MODELS` lists MLC prebuilts (Qwen3 0.6B, 1.7B, 4B) and the
+fine-tuned MiniUI checkpoints. Fine-tuned weights are served from your own
+origin (`weightsBaseUrl`, default `models/` next to `src/`) and reuse WebLLM's
+prebuilt model library for their base. The engine checks for them with a
+`HEAD` on `tensor-cache.json`; where they are not hosted, as on the GitHub Pages
+demo, it offers the prebuilts instead.
 
-`samples.js` holds three groups of data.
+## Benchmarks
 
-**Synthetic data** shaped like Arda's backends: a Reliquary search result, an
-Amiga test matrix, beta bug reports with screenshots, a release history.
+**Fine-tuned MiniUI 1.7B in the browser** (Qwen3 1.7B + MiniUI LoRA + Hessian
+Q4 recovery, WebLLM 0.2.88, headless Chrome on an RX 9060 XT, exact-key
+schema): 10 of 10 valid specs over 6 datasets and 4 hints, 64–75 tok/s, 3.4–3.6 s
+per answer once a schema has been compiled.
 
-**Public JSON APIs** fetched live by the browser. They need no key and send
-CORS headers: SWAPI (Star Wars people), swapi.tech (films), Studio Ghibli,
-Rick and Morty, TVmaze, Open Library, PokeAPI and Open-Meteo. Open-Meteo uses
-its own documentation example location.
+**MiniUI held-out eval**: 84 prompts, % of slots equal to the labeller
+(GPT-6.3 Astra), greedy XGrammar decoding on CUDA. From
+[`train/miniui/runs/score.md`](train/miniui/runs/score.md).
 
-**Broken data:**
-- loose JSON with comments, single quotes and trailing commas
-- CSV whose numbers are text
-- JSON lines
-- cryptic keys (`f1`…`f5`)
-- ragged rows with HTML and nulls, nested under `payload.entries`
+| model | layout | design (6 axes) | aesthetic | surface | KPI | filter | primary | secondary | metric | group_by | cols J | col 1 | locks kept | valid |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Qwen3 1.7B base | 56 | 32 | 51 | 61 | 77 | 96 | 79 | 19 | 76 | 45 | 0.83 | 71 | 100 | 84/84 |
+| + LoRA, bf16 | 64 | 56 | 83 | 76 | 80 | 99 | 96 | 51 | 74 | 89 | 0.86 | 96 | 100 | 84/84 |
+| + LoRA, stock q4 | 54 | 42 | 83 | 80 | 77 | 99 | 90 | 46 | 68 | 85 | 0.83 | 90 | 100 | 84/84 |
+| **+ LoRA, Hessian q4 recovery** | **67** | **44** | **87** | **75** | **82** | **99** | **95** | **46** | **69** | **92** | **0.86** | **95** | **100** | **84/84** |
 
-You can also paste JSON, JSON lines or CSV.
-
-## Cleaning the data (`data.js`)
-
-Everything here is deterministic. The model never repairs data. It reads the
-cleaned result, and the page lists what was repaired.
-
-1. **Parse.** Strict JSON first. Then JSON lines. Then loose JSON: comments,
-   single quotes, unquoted keys, trailing commas, `NaN`, Python's
-   `True/False/None`. Then CSV or TSV with a header line.
-2. **Find the rows.** A list of records anywhere two levels down (`results`,
-   `docs`, `result`, `payload.entries`). If there is none, columns of equal
-   length are zipped into rows (Open-Meteo's `hourly`). A list of lists uses its
-   first list as the header.
-3. **Flatten.** Nested objects go one level deep (`origin.name`). Lists of
-   links become a count. Lists of values are joined with commas.
-4. **Normalize.**
-   - A column of mostly numeric text becomes numbers (`"14,094,034"`).
-   - `"unknown"`, `"n/a"`, `"-"` and similar placeholders become empty.
-   - HTML is stripped.
-   - Yes/no columns become booleans.
-5. **Describe.** Each field gets a kind: number, boolean, date, image, link,
-   short text or long text. The model sees at most 16 fields, the best-filled,
-   with links last.
-
-## Styles
-
-The view has four styles, each a set of CSS variables and a few shape rules in
-`index.html`:
-
-| Style | Look | For |
-|---|---|---|
-| `paper` | the default | anything |
-| `terminal` | green monospace on black | logs, metrics |
-| `workbench` | the Amiga 1.3 palette and window bars | retro computing, games |
-| `editorial` | serif on cream | films, books, people |
-
-The model picks one as part of the spec (`style` is an enum in the schema), and
-the viewer can override it from the style menu.
-
-## Findings (2026-12-01, RX 9060 XT, headless Chrome 158, Vulkan, WebLLM 0.2.88)
-
-Measured with `tools/bench.mjs` on the four samples, with and without a hint.
-
-| | Qwen3 1.7B | Qwen3 4B |
-|---|---|---|
-| Download (first load) | ~1 GB, 75 s | ~2.3 GB, 141 s |
-| Load from browser cache | 13 s | 17 s |
-| Generation | ~70 tok/s | ~46 tok/s |
-| Answer, schema seen before | 2.5 s | 4.3 s |
-| Answer, new schema | ~10 s | ~11 s |
-| Layout right (of 4) | 4 | 4 |
-| Fields sensible | often reads `id` or `date` first | titles first, sensible badges and sorts |
-| Follows hints | sorts and groups as asked; turned a table into a list | yes |
-
-Results:
-- **The grammar does the heavy lifting.** Making every slot an enum of the data's
-  keys of the right kind made the answers usable. Before that, both models put
-  text fields in `image` and chose a gallery for data with no pictures.
-  Afterwards nothing is invalid by construction: a gallery is offered only when
-  there is an image field, a timeline only when there is a date.
-- **Grammar compile time dominates.** WebLLM compiles a grammar for each new
-  schema, which takes about 8 s, and the schema changes whenever the data's keys
-  change. Repeat shapes are fast. To avoid the cost, either cache per key set
-  (already happens for the same schema string) or use one fixed schema with
-  free-string keys and validate afterwards.
-- **Qwen3 still emits an empty `<think></think>`** before the JSON with
-  `enable_thinking: false`. The page strips it.
-- **4B is the default.** Its answers are good enough to show without the rules.
-  1.7B picks the right layout but weaker fields.
-- **Rules are a fine fallback.** They get the layout right on all four samples.
-  The model adds value in field choice, titles, and above all in following a
-  viewer's free-text hint, which the rules cannot do.
-- **The built-in Claude browser pane has no WebGPU adapter.** Use Chrome.
-
-## Round 2 (2026-12-01): APIs, broken data, styles
-
-`data.js` handled every API and broken sample. The repair notes above are its
-own output. Known misreadings:
-- Rick and Morty's `status: "unknown"` is a real value, but it is read as empty.
-- Sizes with units (`"512 MB"`) stay text.
-- A single bad date (`"yesterday"`) keeps the column a date only because the
-  threshold is 75%.
-
-Qwen3 4B, before the GPU fault below:
-- **Layout:** cards for the memories, a gallery grouped by game for the bug
-  reports, a timeline for the releases. The "worst runs first" hint sorted by
-  `worst_lines` descending.
-- **Style:** editorial for films and people, workbench for the bug reports.
-  Without a hint, it chose cards (not a table) for the test matrix.
-- **SWAPI:** a timeline sorted by `created`. The rules chose a table, which is
-  better here.
-
-**GPU fault.** On the 8th request (SWAPI with a hint, 501 prompt tokens) the
-driver logged an amdgpu `gfx` ring timeout from the Chrome process and reset the
-ring. The ring is shared with the desktop. WebGPU reported a lost device, and
-every later request failed. Since then:
-- The page drops the engine on a lost device and asks for a fresh Load.
-- `tools/bench.mjs` stops at the first one.
-
-The remaining datasets in that run were drawn by the rules only.
-
-## Round 3 (2026-12-02): a fine-tuned small model
-
-Goal: a LoRA on Qwen3 0.6B or 1.7B that fills the spec as well as Qwen3 4B, so
-the page downloads 0.3 to 1 GB instead of 2.3 GB. Everything is in `train/`.
-
-**Dataset.**
-- `domains.mjs`, `synth.mjs` and `build.mjs` make datasets from 60 made-up
-  domains (8 held out for the eval), the real samples and `fixtures/` (eight
-  public APIs saved once).
-  Each dataset is turned into a prompt and a schema by the page's own code
-  (`spec.js`, split out of `app.js` so that node and the page share it). Some
-  datasets are broken on purpose, and some prompts carry a viewer's hint.
-- `label.py` has Claude Opus (the `claude` CLI) write the spec for each
-  prompt. Every answer is checked against that prompt's schema, and answers
-  that fail it go to `data/rejects.jsonl`.
-- `make_sft.py` writes the chat pairs. Thinking is off, so the completion is
-  the JSON and `<|im_end|>`.
-- The split: 1,537 training pairs, and 102 eval prompts from domains that are
-  not in the training set and from the real datasets
-  (`data/sft_train.jsonl`, `data/eval.jsonl`).
-- `show_pairs.py` wrote `data/sample-pairs.md`, the 20 pairs shown before
-  training.
-
-**Training** (`colab_run.py`, all on one Colab L4):
-- `vm_train.py`: LoRA r 16, alpha 32, on every attention and MLP projection.
-  3 epochs, lr 2e-4 with cosine decay, a batch of 16 built from micro-batches
-  of 4, loss only on the completion. The 1.7B took about 22 minutes.
-- `vm_eval.py` makes each model answer the 102 eval prompts under the same
-  grammar WebLLM 0.2.88 builds: xgrammar, strict mode, any whitespace, at most
-  16 whitespace characters in a row.
-
-**Conversion to WebLLM** (`vm_convert.sh`, `q4f16.py`). `mlc_llm
-convert_weight` (nightly 0.26.dev6) segfaults while compiling its quantize
-function, on CPU and on CUDA. Instead:
-- The LoRA is merged in fp16.
-- `q4f16.py` writes MLC's q4f16_1 in numpy, into the layout of mlc-ai's own
-  `tensor-cache.json` (names, shapes, shards, offsets). The page therefore
-  reuses WebLLM's prebuilt model library.
-- Checked against mlc-ai's Qwen3-0.6B conversion: `q4f16.py` turns the base
-  weights into the same bytes in all 9 shards.
-
-**Scores.** The table is `score.py` over `train/runs/colab/` (full tables in
-`score.md`).
-- Each cell is the % of the 102 eval prompts where the model's slot equals
-  Claude Opus's.
-- "cols J" is the mean Jaccard of the column sets. "col 1" is the first column.
-  "all 10" means all ten field slots match.
-- Every model gave valid JSON on 102 of 102 prompts.
-- "q4" is the shipped q4f16_1 weights, turned back into fp16
-  (`q4_dequant.py`) and run the same way.
+**v1 GenUI schema**: 102 prompts, labels by Claude Opus. From
+[`train/runs/wsp/score.md`](train/runs/wsp/score.md).
 
 | model | download | layout | style | primary | secondary | badge | sort_by | group_by | cols J | col 1 | all 10 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Qwen3 0.6B | 0.34 GB | 50 | 33 | 68 | 35 | 39 | 54 | 81 | 0.77 | 55 | 0 |
-| 0.6B + LoRA | | 85 | 73 | 89 | 72 | 73 | 77 | 96 | 0.85 | 90 | 16 |
-| 0.6B + LoRA, q4 | 0.34 GB | 66 | 49 | 77 | 59 | 64 | 70 | 96 | 0.82 | 80 | 4 |
-| Qwen3 1.7B | 0.94 GB | 75 | 50 | 69 | 32 | 48 | 68 | 74 | 0.79 | 73 | 2 |
-| 1.7B + LoRA | | 86 | 81 | 90 | 77 | 75 | 80 | 97 | 0.87 | 94 | 26 |
-| **1.7B + LoRA, q4** | **0.94 GB** | **75** | **72** | **89** | **58** | **75** | **81** | **94** | **0.84** | **91** | **17** |
-| Qwen3 4B | 2.3 GB | 62 | 42 | 69 | 31 | 57 | 75 | 81 | 0.84 | 75 | 1 |
+| Qwen3 1.7B base | 0.94 GB | 75 | 50 | 69 | 32 | 48 | 68 | 74 | 0.79 | 73 | 2 |
+| + LoRA, bf16 | | 86 | 81 | 90 | 77 | 75 | 80 | 97 | 0.87 | 94 | 26 |
+| + LoRA, stock q4 (shipped v1) | 0.94 GB | 75 | 72 | 89 | 58 | 75 | 81 | 94 | 0.84 | 91 | 17 |
+| **+ LoRA, Hessian q4 recovery** | **0.94 GB** | **85** | **83** | **88** | **72** | **69** | **80** | **97** | **0.86** | **92** | **24** |
+| Qwen3 4B base | 2.3 GB | 62 | 42 | 69 | 31 | 57 | 75 | 81 | 0.84 | 75 | 1 |
 
-Results:
-- **The 1.7B LoRA, as shipped (q4), beats the 4B** on every slot except two.
-  It ties on cols J, and it trails by 2 points on the image slot (98 vs 100),
-  which is not in the table. It is 2.4 times smaller.
-- **Its biggest gains are style and the fields.** Style is 72 vs 42,
-  secondary 58 vs 31, and the first column 91 vs 75.
-- **Quantization costs a lot, and it costs the 0.6B most.** In fp16 the 0.6B
-  LoRA is nearly as good as the 1.7B LoRA. At q4 it falls back to roughly the
-  level of the base 1.7B. The 1.7B loses 11 points on layout and 19 on
-  secondary.
-- **Ways to win that back:** quantization-aware training, a higher LoRA rank,
-  or q4f32 or q8 weights, if WebLLM's prebuilt libraries fit them.
-- **The answers are shorter.** The LoRAs average about 110 output tokens; the
-  bases average 127 to 129.
+What the numbers say:
+- **Quantization recovery wins back most of the q4 loss.** Same q4f16_1 format
+  and model library; only the integer codes and group scales change. Scale
+  search weighted by activation energy plus Hessian error compensation (GPTQ
+  style) takes the v1 model from 75 to 85 on layout, 58 to 72 on the secondary
+  field and 17 to 24 on all ten slots. On MiniUI it lifts layout from 54 to 67,
+  above the bf16 LoRA's 64. Some input channels carry up to 1,494 times the
+  average activation energy, which max-abs rounding ignores; the full analysis
+  is in [`train/runs/wsp/report.md`](train/runs/wsp/report.md).
+- **A fine-tuned 1.7B beats the 4B** on nearly every slot at 40% of the
+  download.
+- **The grammar does the heavy lifting.** Before every slot was an enum of the
+  data's own keys of the right kind, both base models put text fields in
+  `image` and chose galleries for data with no pictures.
+- **Contract locks held on every answer** (100 on all four MiniUI rows): they
+  are enforced by the grammar, not requested in prose.
 
-Caveats:
-- **The reference is the labeller.** The LoRAs learned from Claude Opus, so
-  agreeing with Opus favours them. Against the 4B's own answers, every model
-  agrees on only 54 to 75% of layouts (the last table in `score.md`). The
-  table measures "writes specs like Opus", not ground truth.
-- **These are not the browser's numbers.** The scores come from HF
-  `generate` with greedy decoding on CUDA. WebGPU's kernels and sampling may
-  differ.
-- **The 4B was run again with the whitespace cap.** Without the cap, 8 of
-  its 102 answers ran into whitespace and never closed their JSON
-  (`eval-base-4b-uncapped.jsonl`). The page always has the cap, so the table
-  uses the capped run.
-- **The browser test came after.** See Round 4.
+Caveats: the reference is the labeller, so the fine-tunes are rewarded for
+writing specs like it; the tables measure agreement, not ground truth. Scores
+come from HF `generate` on CUDA, not from WebGPU kernels.
 
-**Serving the fine-tuned weights.** The parts (`mlc-*.tar.part*`) and
-`models/` are git-ignored. `train/install_model.sh 1.7b` (or `0.6b`) does the
-following:
-- joins the parts;
-- copies the shards and `tensor-cache.json` to
-  `models/Qwen3-1.7B-genui-q4f16_1-MLC/resolve/main/`;
-- checks every shard's md5;
-- fetches `mlc-chat-config.json` and the tokenizer from mlc-ai's repo.
-
-`app.js` registers both models (`FINE_TUNED`) with the prebuilt model library
-of their base. The page serves them from `models/` on the same `http.server`.
-To rebuild everything:
+## Run the demo locally
 
 ```sh
-python3 train/colab_run.py       # train, evaluate and convert on a Colab L4
-train/install_model.sh 1.7b
-python3 train/score.py
+python3 -m http.server 8798 --bind 127.0.0.1
+# open http://localhost:8798/demo/
 ```
 
-## Round 4 (2026-12-02): the fine-tunes in the browser
+Use Chrome or Edge with WebGPU. The first model download (about 1 GB for
+Qwen3 1.7B) is cached by the browser. Without WebGPU the demo uses the rules.
 
-`tools/bench.mjs` ran both q4 fine-tunes in headless Chrome 158 (Vulkan, RX
-9060 XT) on all 15 datasets, seven of them also with a hint, served from
-`models/` on the local `http.server`. The driver logged no GPU fault.
+To serve the fine-tuned weights locally, put them in `models/` (git-ignored):
+`train/install_model.sh 1.7b` installs the v1 checkpoint from the training run's
+parts; the MiniUI checkpoint goes to
+`models/Qwen3-1.7B-miniui-q4rec-q4f16_1-MLC/resolve/main/`. The demo enables
+any checkpoint it finds there.
 
-| | 1.7B + LoRA (0.94 GB) | 0.6B + LoRA (0.34 GB) |
-|---|---|---|
-| Load and first answer | 38 s the first time, 13 s from the browser's cache | 18 s the first time |
-| Answer, schema seen before | 2.2 to 3.0 s | 1.4 to 2.1 s |
-| Answer, new schema | 9 to 12.6 s | 8.5 to 14 s |
-| Generation | 63 to 78 tok/s | 50 to 90 tok/s |
-| Valid spec | every answer | every answer |
+The playground covers every feature: six sample datasets, eight live public
+APIs (SWAPI, swapi.tech, Studio Ghibli, Rick and Morty, TVmaze, Open Library,
+PokeAPI, Open-Meteo), five broken inputs, pasted JSON/CSV, style contracts and
+free-text rules with the resulting locks, schema mode, the spec cache, row
+actions with a live event log, and a custom `stat_cards` component.
 
-What they chose:
-- **The 1.7B makes a sensible choice in nearly every case.**
-  - It picks galleries for data with pictures, timelines for releases and
-    logs, and tables for the test matrix and the CSV.
-  - It follows the hints: "worst runs first" sorts by `worst_lines`, "group by
-    game" groups, and "tallest first, make it look like an old Amiga" gives
-    `workbench`, sorted by height.
-  - Misses: it titled the Reliquary sample "Music Tracks". For "when will it
-    rain?" it sorted newest first and did not lead with the rain probability.
-- **The 0.6B is weaker, as its q4 scores said.**
-  - Mostly `paper`, often sorted the wrong way.
-  - It ignored "worst runs first" and "group by game", but followed the Amiga
-    hint.
+## Tests
 
-**Bug found and fixed: the grammar compiler runs out of memory.**
-- WebLLM 0.2.88 keeps one xgrammar compiler per model with its cache on, so
-  every new schema (every new set of data keys) stays compiled in the worker's
-  WebAssembly memory.
-- In both runs the twelfth new schema (Open-Meteo) aborted that memory. The
-  call threw `GrammarMatcherInitError: … Aborted()` and every later call hung.
-- On a fresh load the same dataset works, so the data is not the cause.
-- `app.js` now does three things:
-  - it keeps the worker and ends it to drop an engine;
-  - it gives each answer 90 s;
-  - on that error or a timeout it starts a new worker, reloads the model from
-    the browser's cache (about 13 s) and asks once more.
-- With the fix the 1.7B answered all 22 cases in one session. Open-Meteo took
-  21.6 s against about 10 s for the other new schemas. That fits a reload, but
-  the run did not log the reload itself.
-- The other cure would be one fixed schema with free-string keys, checked
-  after the answer. That needs a single compile, but the grammar would no
-  longer forbid keys that do not exist.
+```sh
+npm test            # node --test test/*.test.mjs
+npm run pack:check  # what npm would publish
+```
 
-`tools/bench.mjs` now turns off Chrome's HTTP cache, so it tests the code on
-disk; the weights in Cache Storage stay. It also records each case's wall
-time, fetch and any reload included. Its results and screenshots are in
-`bench-out/` (git-ignored).
+CI runs both on Node 22 and 24. The Pages workflow publishes `demo/`, `src/`
+and `types/` with a redirect from the site root to `demo/`.
+
+## Repository
+
+| path | |
+|---|---|
+| `src/` | the package |
+| `demo/` | the GitHub Pages playground |
+| `test/` | `node:test` suites |
+| `train/` | dataset builders, labelling, LoRA training, q4 conversion and recovery, scoring |
+| `tools/bench.mjs` | runs the page in headless Chrome with WebGPU and records every spec, timing and screenshot |
+| `index.html`, `app.js`, … at the root | the original single-page prototype |
+
+### Research log, briefly
+
+- **Round 1.** Qwen3 1.7B and 4B zero-shot, five layouts. Making every field
+  slot an enum of the data's keys made the answers usable. A new schema costs
+  about 8 s of grammar compilation; Qwen3 emits an empty `<think></think>` even
+  with thinking off, which the engine strips.
+- **Round 2.** Public APIs and broken data, all handled by the deterministic
+  cleaner. One run hit an amdgpu ring timeout on the shared desktop GPU; the
+  engine now drops a lost device instead of hanging.
+- **Round 3.** LoRA fine-tunes of Qwen3 0.6B and 1.7B on 1,537 labelled pairs,
+  converted to MLC q4f16_1 with a numpy writer (bit-identical to mlc-ai's own
+  conversion) so the page reuses WebLLM's prebuilt model library.
+- **Round 4.** The fine-tunes in the browser: 63–78 tok/s for the 1.7B, a
+  valid spec on every answer, and the grammar compiler's memory exhaustion found
+  and handled with a worker reload.
+- **Round 5.** Hessian Q4 recovery, the MiniUI component catalog with
+  six-axis design systems and style contracts, and a MiniUI LoRA trained on
+  406 labelled examples.
+
+## License
+
+MIT

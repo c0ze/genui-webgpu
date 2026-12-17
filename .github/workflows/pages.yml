@@ -1,0 +1,65 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Stage the site
+        # Only the demo and the package sources it imports (../src/...). The
+        # fine-tuned weights (models/) are git-ignored and never published, so
+        # the demo detects their absence and offers MLC prebuilt models instead.
+        run: |
+          set -euo pipefail
+          rm -rf _site
+          mkdir -p _site
+          cp -R demo src _site/
+          if [ -d types ]; then cp -R types _site/; fi
+          touch _site/.nojekyll
+          cat > _site/index.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>miniui-gen</title>
+          <meta http-equiv="refresh" content="0; url=demo/">
+          <link rel="canonical" href="demo/">
+          <script>location.replace("demo/" + location.search + location.hash);</script>
+          </head>
+          <body><p><a href="demo/">Open the miniui-gen playground</a></p></body>
+          </html>
+          HTML
+          if grep -rEn '(src|href)="/' _site/demo/index.html; then
+            echo "absolute paths break under /genui-webgpu/" >&2
+            exit 1
+          fi
+          find _site -maxdepth 2 | sort
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
