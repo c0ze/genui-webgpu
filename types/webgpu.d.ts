@@ -24,6 +24,8 @@ export interface SpecCacheOptions {
   ttlMs?: number;
   /** Skip IndexedDB entirely. */
   memoryOnly?: boolean;
+  /** Optional app namespace isolating entries on a shared origin. */
+  namespace?: string;
   /** Injectable IndexedDB factory; null forces the in-memory store. */
   indexedDB?: IDBFactory | null;
   /** Injectable clock (tests). */
@@ -31,10 +33,12 @@ export interface SpecCacheOptions {
 }
 
 export interface SpecCacheKeyParts {
+  namespace?: string;
   schemaSig?: string;
   policyHash?: string;
   hint?: string;
   modelId?: string;
+  modelConfigHash?: string;
   schemaMode?: SchemaMode | (string & {});
   registryKey?: string;
 }
@@ -90,7 +94,13 @@ export class SpecCache {
 export const WEBLLM_VERSION: string;
 export const DEFAULT_WEBLLM_URL: string;
 export const DEFAULT_TIMEOUT_MS: number;
+export const DEFAULT_LOAD_TIMEOUT_MS: number;
 export const FALLBACK_MODEL: string;
+export const TRUSTED_WEBLLM_ORIGINS: readonly string[];
+
+export function checkWebllmUrl(raw: string, opts?: { base?: string; allowUntrusted?: boolean }): string;
+export function modelConfigHash(appConfig: Record<string, unknown> | null | undefined, modelId: string | null | undefined): string;
+export function stableStringify(value: unknown): string;
 
 export interface ModelDescriptor {
   id: string;
@@ -144,15 +154,23 @@ export interface EngineOptions {
   weightsBaseUrl?: string;
   /** WebLLM ESM build. */
   webllmUrl?: string;
+  /** Allow loading WebLLM from an origin outside the built-in CDN allowlist. */
+  allowUntrustedWebllmUrl?: boolean;
   preferSharedWorker?: boolean;
   /** Base models default to "positional"; fine-tuned checkpoints use "exact" unless set. */
   schemaMode?: SchemaMode | "auto";
   /** Spec cache; null disables caching (default: a new SpecCache). */
   cache?: SpecCache | null;
+  /** App namespace for cache isolation on shared origins. */
+  namespace?: string;
   /** Used when WebGPU is unavailable or the local model fails. */
   remoteFallback?: RemoteFallback | null;
+  /** Explicit cache key to share remote fallback answers across engine instances. */
+  remoteCacheKey?: string | null;
   /** Per answer, ms. */
   timeoutMs?: number;
+  /** Model load + worker initialization timeout, ms (default 180_000). */
+  loadTimeoutMs?: number;
   onProgress?: ((report: ProgressReport) => void) | null;
   models?: readonly ModelDescriptor[];
   /** WebLLM appConfig (default: prebuilt + local). */
@@ -218,10 +236,13 @@ export class GenUIEngine extends EventTarget {
   readonly loaded: boolean;
   /** True when a remote fallback can answer without WebGPU. */
   readonly hasRemoteFallback: boolean;
+  /** Monotonic lifecycle counter incremented on load/switch/reload/dispose. */
+  readonly epoch: number;
   /** Safe WebGPU detection: false in Node, insecure contexts or without an adapter. */
   hasWebGPU(): Promise<boolean>;
   availableModels(): Promise<AvailableModel[]>;
   defaultModel(): Promise<string>;
+  configHashFor(modelId: string | null | undefined): Promise<string>;
   /** Load a model (default: defaultModel()). Rejects without WebGPU. */
   load(modelId?: string): Promise<EngineStatus>;
   /** Cache → WebGPU model → remote fallback → rules. */
