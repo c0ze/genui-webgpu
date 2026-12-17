@@ -6,126 +6,183 @@
 // call is serialized through one queue, so two elements asking at once never
 // interleave inside the engine.
 //
+// The WebLLM build is bound to the worker's script URL (?webllm=<url>, plus
+// &trust=any when the page opted out of the origin allowlist), so pages asking
+// for different builds get different workers. The URL is validated before any
+// import(): same origin as this script, or https on jsDelivr, esm.sh or unpkg.
+//
 // Protocol (page -> worker), each request carries an `id` echoed in the reply:
 //   { id, type: "hello" }
 //   { id, type: "load",     modelId, appConfig, webllmUrl? }
-//   { id, type: "complete", modelId, appConfig, request }
+//   { id, type: "complete", modelId, appConfig, webllmUrl?, request }
 //   { id, type: "status" }
 //   { id, type: "reset" }      the engine is broken: close this worker
 //   {     type: "detach" }     the page is going away
 // Replies: { id, ok: true, value } | { id, ok: false, error: { name, message } }
 // Broadcasts: { type: "progress", report } | { type: "closing", reason }
-const DEFAULT_WEBLLM_URL = "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm";
+//
+// A model is reloaded when its id OR the hash of its effective appConfig entry
+// (weights URL, model library, overrides) changes, so a page that points the
+// same model id at new weights never gets the old ones.
+import { checkWebllmUrl, modelConfigHash } from "./config.js";
 
-const ports = new Set();
-let lib = null;
-let libUrl = null;
-let engine = null;
-let modelId = null;
-let busy = 0;
-let chain = Promise.resolve();
-
-function serialize(fn) {
-  const run = chain.then(fn, fn);
-  chain = run.then(() => {}, () => {});
-  return run;
-}
-
-function broadcast(msg) {
-  for (const port of ports) {
-    try { port.postMessage(msg); } catch { ports.delete(port); }
-  }
-}
-
-function resolveUrl(asked) {
-  const fromQuery = new URL(self.location.href).searchParams.get("webllm");
-  const raw = asked || fromQuery || DEFAULT_WEBLLM_URL;
-  const url = new URL(raw, self.location.href);
-  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error(`webllm URL must be http(s): ${raw}`);
-  return url.href;
-}
-
-async function webllm(asked) {
-  // One WebLLM build per worker: the first page to load a model picks it.
-  if (lib) return lib;
-  libUrl = resolveUrl(asked);
-  lib = await import(libUrl);
-  return lib;
-}
-
-async function ensureModel(wantId, appConfig, asked) {
-  const mod = await webllm(asked);
-  const initProgressCallback = (report) => broadcast({ type: "progress", modelId: wantId, report });
-  if (!engine) {
-    engine = new mod.MLCEngine({ appConfig, initProgressCallback });
-  } else {
-    if (appConfig && typeof engine.setAppConfig === "function") engine.setAppConfig(appConfig);
-    if (typeof engine.setInitProgressCallback === "function") engine.setInitProgressCallback(initProgressCallback);
-  }
-  if (modelId !== wantId) {
-    modelId = null;
-    await engine.reload(wantId);
-    modelId = wantId;
-  }
-  return { modelId };
-}
+export const DEFAULT_WEBLLM_URL = "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm";
 
 const errorOf = (err) => ({
   name: (err && err.name) || "Error",
   message: err && err.message ? err.message : String(err),
 });
 
-async function handle(port, msg) {
-  if (!msg || typeof msg !== "object") return;
-  const { id, type } = msg;
-  const reply = (ok, payload) => {
-    try { port.postMessage(ok ? { id, ok: true, value: payload } : { id, ok: false, error: errorOf(payload) }); }
-    catch { ports.delete(port); }
-  };
+/**
+ * The worker's state machine, independent of the SharedWorker global so it can
+ * be exercised in Node. `scope` needs `location.href`, optionally `navigator`
+ * and `close()`.
+ */
+export function createSharedHost(scope, { importModule = (url) => import(url) } = {}) {
+  const ports = new Set();
+  let lib = null;
+  let libUrl = null;
+  let engine = null;
+  let modelId = null;
+  let configHash = null;
+  let busy = 0;
+  let chain = Promise.resolve();
+
+  // The build this worker may run: fixed by its script URL, checked once.
+  const here = new URL(scope.location.href);
+  const trustAny = here.searchParams.get("trust") === "any";
+  let boundUrl = null;
+  let boundError = null;
   try {
-    switch (type) {
-      case "hello":
-      case "status":
-        reply(true, { modelId, webllmUrl: libUrl, ports: ports.size, busy, webgpu: !!(self.navigator && self.navigator.gpu) });
-        return;
-      case "load":
-        reply(true, await serialize(() => ensureModel(msg.modelId, msg.appConfig, msg.webllmUrl)));
-        return;
-      case "complete": {
-        const value = await serialize(async () => {
-          busy++;
-          try {
-            await ensureModel(msg.modelId, msg.appConfig, msg.webllmUrl);
-            return await engine.chat.completions.create(msg.request);
-          } finally { busy--; }
-        });
-        reply(true, JSON.parse(JSON.stringify(value)));
-        return;
-      }
-      case "reset":
-        // xgrammar's WebAssembly heap cannot be recovered after an Abort():
-        // tell every page, then let the browser discard this worker.
-        // close() sets the closing flag at once, so a page reconnecting with
-        // the same name gets a brand-new worker, never this dying one.
-        reply(true, { closing: true });
-        broadcast({ type: "closing", reason: msg.reason || "reset" });
-        self.close();
-        return;
-      case "detach":
-        ports.delete(port);
-        try { port.close(); } catch { /* already closed */ }
-        return;
-      default:
-        reply(false, new Error(`unknown request: ${type}`));
-    }
+    boundUrl = checkWebllmUrl(here.searchParams.get("webllm") || DEFAULT_WEBLLM_URL, { base: here.href, allowUntrusted: trustAny });
   } catch (err) {
-    reply(false, err);
+    boundError = err;
   }
+
+  function serialize(fn) {
+    const run = chain.then(fn, fn);
+    chain = run.then(() => {}, () => {});
+    return run;
+  }
+
+  function broadcast(msg) {
+    for (const port of ports) {
+      try { port.postMessage(msg); } catch { ports.delete(port); }
+    }
+  }
+
+  function resolveUrl(asked) {
+    if (boundError) throw boundError;
+    if (asked) {
+      // A page may restate the build, never switch it: that needs a new worker.
+      const want = checkWebllmUrl(asked, { base: here.href, allowUntrusted: trustAny });
+      if (want !== boundUrl) throw new Error(`this shared engine runs ${boundUrl}, not ${want}`);
+    }
+    return boundUrl;
+  }
+
+  async function webllm(asked) {
+    const url = resolveUrl(asked);
+    if (lib) return lib;
+    const mod = await importModule(url);
+    lib = mod;
+    libUrl = url;
+    return lib;
+  }
+
+  async function ensureModel(wantId, appConfig, asked) {
+    if (!wantId) throw new Error("no model id");
+    const mod = await webllm(asked);
+    const wantHash = modelConfigHash(appConfig, wantId);
+    const initProgressCallback = (report) => broadcast({ type: "progress", modelId: wantId, report });
+    if (!engine) {
+      engine = new mod.MLCEngine({ appConfig, initProgressCallback });
+    } else {
+      if (appConfig && typeof engine.setAppConfig === "function") engine.setAppConfig(appConfig);
+      if (typeof engine.setInitProgressCallback === "function") engine.setInitProgressCallback(initProgressCallback);
+    }
+    if (modelId !== wantId || configHash !== wantHash) {
+      modelId = null;
+      configHash = null;
+      await engine.reload(wantId);
+      modelId = wantId;
+      configHash = wantHash;
+    }
+    return { modelId, modelConfigHash: configHash };
+  }
+
+  async function handle(port, msg) {
+    if (!msg || typeof msg !== "object") return;
+    const { id, type } = msg;
+    const reply = (ok, payload) => {
+      try { port.postMessage(ok ? { id, ok: true, value: payload } : { id, ok: false, error: errorOf(payload) }); }
+      catch { ports.delete(port); }
+    };
+    try {
+      switch (type) {
+        case "hello":
+        case "status":
+          reply(true, {
+            modelId,
+            modelConfigHash: configHash,
+            webllmUrl: libUrl || boundUrl,
+            ports: ports.size,
+            busy,
+            webgpu: !!(scope.navigator && scope.navigator.gpu),
+          });
+          return;
+        case "load":
+          reply(true, await serialize(() => ensureModel(msg.modelId, msg.appConfig, msg.webllmUrl)));
+          return;
+        case "complete": {
+          const value = await serialize(async () => {
+            busy++;
+            try {
+              await ensureModel(msg.modelId, msg.appConfig, msg.webllmUrl);
+              return await engine.chat.completions.create(msg.request);
+            } finally { busy--; }
+          });
+          reply(true, JSON.parse(JSON.stringify(value)));
+          return;
+        }
+        case "reset":
+          // xgrammar's WebAssembly heap cannot be recovered after an Abort():
+          // tell every page, then let the browser discard this worker.
+          // close() sets the closing flag at once, so a page reconnecting with
+          // the same name gets a brand-new worker, never this dying one.
+          reply(true, { closing: true });
+          broadcast({ type: "closing", reason: msg.reason || "reset" });
+          if (typeof scope.close === "function") scope.close();
+          return;
+        case "detach":
+          ports.delete(port);
+          try { port.close(); } catch { /* already closed */ }
+          return;
+        default:
+          reply(false, new Error(`unknown request: ${type}`));
+      }
+    } catch (err) {
+      reply(false, err);
+    }
+  }
+
+  function connect(port) {
+    ports.add(port);
+    port.onmessage = (e) => handle(port, e.data);
+    if (typeof port.start === "function") port.start();
+  }
+
+  return {
+    handle,
+    connect,
+    get ports() { return ports; },
+    get state() { return { modelId, modelConfigHash: configHash, webllmUrl: libUrl || boundUrl, busy }; },
+  };
 }
 
-self.onconnect = (event) => {
-  const port = event.ports[0];
-  ports.add(port);
-  port.onmessage = (e) => handle(port, e.data);
-  port.start();
-};
+// Wire up only inside a real SharedWorker (importing this module elsewhere,
+// e.g. in tests, has no side effects).
+if (typeof SharedWorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof SharedWorkerGlobalScope) {
+  const host = createSharedHost(self);
+  self.onconnect = (event) => host.connect(event.ports[0]);
+}

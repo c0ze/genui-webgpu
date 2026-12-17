@@ -16,7 +16,13 @@ import {
   detectLocalModel,
   registryKey,
   stripThink,
+  checkWebllmUrl,
+  modelConfigHash,
+  TRUSTED_WEBLLM_ORIGINS,
+  DEFAULT_LOAD_TIMEOUT_MS,
 } from "../src/webgpu/index.js";
+import { SharedWorkerBackend } from "../src/webgpu/engine.js";
+import { createSharedHost } from "../src/webgpu/shared-worker.js";
 
 // ---- fixtures ------------------------------------------------------------------
 
@@ -533,5 +539,507 @@ describe("with src/core", { skip: hasCore ? false : "src/core/index.js not prese
     assert.equal(out.spec.sort_by, "score");
     const cached = await engine.generate({ desc: d, rows: r, policy });
     assert.equal(cached.source, "cache");
+  });
+});
+
+// ---- review regressions: lifecycle, timeouts, cache isolation, workers ---------------------
+
+const A = "Qwen3-1.7B-q4f16_1-MLC";                 // positional
+const B = "Qwen3-1.7B-miniui-q4rec-q4f16_1-MLC";    // exact-key fine-tune
+
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+const answer = (spec = { primary: "title", columns: ["title"], sort_by: "none", layout: "cards" }) => ({
+  choices: [{ message: { content: JSON.stringify(spec) } }],
+  usage: { completion_tokens: 7 },
+});
+
+// Every completion waits for the test to release it.
+function gatedBackend() {
+  const b = mockBackend();
+  b.gates = [];
+  b.complete = (request) => {
+    b.requests.push(request);
+    const d = deferred();
+    b.gates.push(d);
+    return d.promise;
+  };
+  return b;
+}
+
+async function until(cond, what = "condition", ms = 2000) {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 1));
+  }
+}
+
+describe("model switches and dispose() (P0)", () => {
+  test("a switch waits for the in-flight answer; each answer is labelled and cached under its own model", async () => {
+    const cache = new SpecCache({ memoryOnly: true });
+    const backend = gatedBackend();
+    const core = mockCore();
+    const engine = createEngine({ core, backend: () => backend, cache });
+    await engine.load(A);
+
+    const onA = engine.generate({ desc, rows, hint: "h1", policy });
+    await until(() => backend.gates.length === 1, "first completion");
+    const switching = engine.load(B);
+    // Asked while A is still ready, but queued behind the switch: answered by B.
+    const onB = engine.generate({ desc, rows, hint: "h2", policy });
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(backend.loads, [A], "the switch waits for the in-flight completion");
+
+    backend.gates[0].resolve(answer({ primary: "f0", columns: ["f0"], sort_by: "none", layout: "cards" }));
+    const r1 = await onA;
+    assert.equal(r1.source, A);
+    assert.equal(r1.schemaMode, "positional");
+    await switching;
+    assert.equal(engine.modelId, B);
+
+    await until(() => backend.gates.length === 2, "second completion");
+    backend.gates[1].resolve(answer());
+    const r2 = await onB;
+    assert.equal(r2.source, B, "never labelled with the model that was ready at call time");
+    assert.equal(r2.schemaMode, "exact", "mode comes from the model that answered");
+    assert.equal(JSON.parse(backend.requests[1].response_format.schema).mode, "exact");
+
+    // The cache holds h1 under A and h2 under B, nothing crossed.
+    const peek = (model, hint) => createEngine({ core, backend: () => mockBackend(), cache, model }).peekCache({ desc, rows, hint, policy });
+    assert.equal((await peek(A, "h1")).model, A);
+    assert.equal(await peek(B, "h1"), null);
+    assert.equal((await peek(B, "h2")).model, B);
+    assert.equal(await peek(A, "h2"), null);
+  });
+
+  test("dispose() during load() rejects it with AbortError and never becomes ready", async () => {
+    const backend = mockBackend();
+    const gate = deferred();
+    backend.load = async (id) => { backend.loads.push(id); await gate.promise; };
+    const { engine } = engineWith({ backend });
+    const states = [];
+    engine.addEventListener("status", (e) => states.push(e.detail.state));
+
+    const p = engine.load(A);
+    await until(() => backend.loads.length === 1, "load start");
+    engine.dispose();
+    await assert.rejects(p, { name: "AbortError" });
+    assert.equal(engine.status.state, "idle");
+    assert.ok(backend.disposed >= 1, "the half-loaded backend is disposed at once");
+
+    gate.resolve();
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(engine.ready, false);
+    assert.equal(engine.status.state, "idle");
+    assert.ok(!states.includes("ready"), `never ready: ${states}`);
+
+    // The engine stays usable.
+    backend.load = async (id) => { backend.loads.push(id); };
+    await engine.load(A);
+    assert.equal(engine.ready, true);
+  });
+
+  test("dispose() cancels a load() still queued behind a completion", async () => {
+    const backend = gatedBackend();
+    const { engine } = engineWith({ backend });
+    await engine.load(A);
+    const gen = engine.generate({ desc, rows, policy });
+    await until(() => backend.gates.length === 1, "completion");
+    const queued = engine.load(B);
+    engine.dispose();
+    backend.gates[0].resolve(answer());
+    await assert.rejects(queued, { name: "AbortError" });
+    await gen;
+    assert.deepEqual(backend.loads, [A], "B was never loaded");
+    assert.equal(engine.ready, false);
+  });
+
+  test("a dead-worker error after dispose() does not resurrect the worker", async () => {
+    const backend = gatedBackend();
+    const { engine } = engineWith({ backend });
+    await engine.load(A);
+    const gen = engine.generate({ desc, rows, policy });
+    await until(() => backend.gates.length === 1, "completion");
+    engine.dispose();
+    backend.gates[0].reject(new Error("GrammarMatcherInitError: Aborted(OOM)"));
+    const r = await gen;
+    assert.equal(r.source, "rules");
+    assert.equal(backend.resets, 0, "no reset of a disposed engine");
+    assert.deepEqual(backend.loads, [A], "no reload");
+    assert.equal(engine.ready, false);
+    assert.equal(engine.status.state, "idle", "dispose() wins over the late error");
+  });
+
+  test("an answer that lands after dispose() is labelled with its own model", async () => {
+    const backend = gatedBackend();
+    const { engine } = engineWith({ backend });
+    await engine.load(A);
+    const gen = engine.generate({ desc, rows, policy });
+    await until(() => backend.gates.length === 1, "completion");
+    engine.dispose();
+    backend.gates[0].resolve(answer());
+    const r = await gen;
+    assert.equal(r.source, A);
+    assert.equal(engine.modelId, null);
+  });
+
+  test("the epoch moves on dispose(), loads and reloads", async () => {
+    const backend = mockBackend([new Error("Aborted(1)")]);
+    const { engine } = engineWith({ backend });
+    const e0 = engine.epoch;
+    await engine.load(A);
+    const e1 = engine.epoch;
+    assert.ok(e1 > e0);
+    await engine.generate({ desc, rows, policy });
+    const e2 = engine.epoch;
+    assert.ok(e2 > e1, "reload after a dead worker");
+    engine.dispose();
+    assert.ok(engine.epoch > e2);
+  });
+});
+
+describe("load timeouts and errors (P1)", () => {
+  test("loadTimeoutMs bounds backend.load and disposes the timed-out backend", async () => {
+    const backend = mockBackend();
+    backend.load = (id) => { backend.loads.push(id); return new Promise(() => {}); };
+    const { engine } = engineWith({ backend, options: { loadTimeoutMs: 30 } });
+    await assert.rejects(engine.load(A), /model load: timed out/);
+    assert.equal(engine.status.state, "error");
+    assert.match(engine.status.error, /timed out/);
+    assert.equal(backend.disposed, 1);
+    assert.equal(engine.ready, false);
+  });
+
+  test("loadTimeoutMs defaults to 180 s", () => {
+    assert.equal(DEFAULT_LOAD_TIMEOUT_MS, 180_000);
+    assert.equal(createEngine({ cache: null }).options.loadTimeoutMs, 180_000);
+  });
+
+  test("an appConfigFor() rejection ends in state error, not loading", async () => {
+    const { engine } = engineWith();
+    engine.appConfigFor = async () => { throw new Error("CDN unreachable"); };
+    await assert.rejects(engine.load(A), /CDN unreachable/);
+    assert.equal(engine.status.state, "error");
+    assert.match(engine.status.error, /CDN unreachable/);
+  });
+
+  test("a hanging appConfigFor() (WebLLM import) times out", async () => {
+    const { engine } = engineWith({ options: { loadTimeoutMs: 30 } });
+    engine.appConfigFor = () => new Promise(() => {});
+    await assert.rejects(engine.load(A), /timed out/);
+    assert.equal(engine.status.state, "error");
+  });
+
+  test("an untrusted webllmUrl is refused before any import()", async () => {
+    const engine = createEngine({ core: mockCore(), cache: null, webllmUrl: "https://evil.example/web-llm.js" });
+    engine.hasWebGPU = async () => true;
+    let imported = false;
+    engine.appConfigFor = async () => { imported = true; return null; };
+    await assert.rejects(engine.load(A), { name: "SecurityError" });
+    assert.equal(imported, false);
+    assert.equal(engine.status.state, "error");
+
+    const allowed = createEngine({ core: mockCore(), cache: null, webllmUrl: "https://evil.example/web-llm.js", allowUntrustedWebllmUrl: true });
+    assert.equal(allowed.webllmUrl(), "https://evil.example/web-llm.js");
+  });
+});
+
+describe("cache isolation and engine defaults (P1)", () => {
+  test("two engines with different remoteFallback functions never share answers", async () => {
+    const cache = new SpecCache({ memoryOnly: true });
+    let aCalls = 0;
+    let bCalls = 0;
+    const a = createEngine({ core: mockCore(), cache, remoteFallback: async () => { aCalls++; return { layout: "timeline", primary: "title" }; } });
+    const b = createEngine({ core: mockCore(), cache, remoteFallback: async () => { bCalls++; return { layout: "kanban", primary: "title" }; } });
+    assert.equal(a.hasRemoteFallback, true);
+    assert.equal(createEngine({ cache: null }).hasRemoteFallback, false);
+
+    assert.equal((await a.generate({ desc, rows, policy })).spec.layout, "timeline");
+    const rb = await b.generate({ desc, rows, policy });
+    assert.equal(rb.source, "remote");
+    assert.equal(rb.spec.layout, "kanban");
+    assert.equal(bCalls, 1);
+    assert.equal((await a.generate({ desc, rows, policy })).source, "cache", "each engine still caches its own");
+    assert.equal(aCalls, 1);
+  });
+
+  test("an explicit remoteCacheKey shares remote answers on purpose", async () => {
+    const cache = new SpecCache({ memoryOnly: true });
+    let calls = 0;
+    const fb = async () => { calls++; return { layout: "timeline", primary: "title" }; };
+    const a = createEngine({ core: mockCore(), cache, remoteFallback: fb, remoteCacheKey: "acme-api" });
+    const b = createEngine({ core: mockCore(), cache, remoteFallback: async () => { throw new Error("not called"); }, remoteCacheKey: "acme-api" });
+    await a.generate({ desc, rows, policy });
+    const r = await b.generate({ desc, rows, policy });
+    assert.equal(r.source, "cache");
+    assert.equal(calls, 1);
+  });
+
+  test("a namespace separates apps sharing one origin and cache", async () => {
+    const cache = new SpecCache({ memoryOnly: true });
+    const core = mockCore();
+    const a = createEngine({ core, cache, backend: () => mockBackend(), model: A, namespace: "app-one" });
+    await a.load();
+    await a.generate({ desc, rows, policy });
+    const same = createEngine({ core, cache, backend: () => mockBackend(), model: A, namespace: "app-one" });
+    const other = createEngine({ core, cache, backend: () => mockBackend(), model: A, namespace: "app-two" });
+    assert.ok(await same.peekCache({ desc, rows, policy }));
+    assert.equal(await other.peekCache({ desc, rows, policy }), null);
+
+    const nsCache = new SpecCache({ memoryOnly: true, namespace: "site" });
+    assert.notEqual(nsCache.makeKey({ modelId: "m" }), cache.makeKey({ modelId: "m" }));
+    assert.notEqual(cache.makeKey({ modelId: "m", namespace: "x" }), cache.makeKey({ modelId: "m" }));
+  });
+
+  test("new weights under the same model id miss the cache (modelConfigHash)", async () => {
+    const cache = new SpecCache({ memoryOnly: true });
+    const core = mockCore();
+    const cfg = (url) => ({ model_list: [{ model_id: A, model: url, model_lib: "lib.wasm" }] });
+    const v1 = createEngine({ core, cache, backend: () => mockBackend(), model: A, appConfig: cfg("https://w.example/v1/") });
+    await v1.load();
+    await v1.generate({ desc, rows, policy });
+    const again = createEngine({ core, cache, backend: () => mockBackend(), model: A, appConfig: cfg("https://w.example/v1/") });
+    const v2 = createEngine({ core, cache, backend: () => mockBackend(), model: A, appConfig: cfg("https://w.example/v2/") });
+    assert.ok(await again.peekCache({ desc, rows, policy }));
+    assert.equal(await v2.peekCache({ desc, rows, policy }), null);
+    assert.notEqual(modelConfigHash(cfg("a"), A), modelConfigHash(cfg("b"), A));
+    assert.equal(
+      modelConfigHash({ model_list: [{ model_id: A, a: 1, b: 2 }] }, A),
+      modelConfigHash({ model_list: [{ b: 2, a: 1, model_id: A }] }, A),
+      "key order does not matter",
+    );
+  });
+
+  test("generate() and peekCache() default to the engine's contract and registry", async () => {
+    const contract = { id: "acme", presetId: "acme", locks: {}, summary: [] };
+    const registry = { list: () => ["stat_cards"] };
+    let seen;
+    const core = mockCore();
+    const engine = createEngine({
+      core,
+      cache: new SpecCache({ memoryOnly: true }),
+      contract,
+      registry,
+      remoteFallback: async (req) => { seen = req; return { layout: "cards", primary: "title" }; },
+    });
+    await engine.generate({ desc, rows });
+    assert.equal(seen.policy, contract, "remote gets the default contract");
+    assert.equal(core.calls.layoutSchema[0].registry, registry, "schema gets the default registry");
+    assert.equal((await engine.generate({ desc, rows })).source, "cache", "the default contract is part of the key");
+    assert.equal((await engine.generate({ desc, rows, policy })).source, "remote", "an explicit policy is another entry");
+
+    const rulesOnly = createEngine({ core, cache: null, registry });
+    const r = await rulesOnly.generate({ desc, rows });
+    assert.equal(r.spec.registry, true, "heuristic gets the default registry");
+
+    // The model path and peekCache use the same defaults.
+    const cache = new SpecCache({ memoryOnly: true });
+    const m = createEngine({ core, cache, backend: () => mockBackend(), model: A, contract, registry });
+    await m.load();
+    await m.generate({ desc, rows });
+    const mp = core.calls.prompt.at(-1);
+    assert.equal(mp.registry, registry);
+    assert.ok(await m.peekCache({ desc, rows }), "peek without policy finds the default-contract entry");
+    const plain = createEngine({ core, cache, backend: () => mockBackend(), model: A });
+    assert.equal(await plain.peekCache({ desc, rows }), null, "another contract is another entry");
+  });
+
+  test("rows reach layoutSchema() on the model and remote paths", async () => {
+    const { engine, core } = engineWith();
+    await engine.load(A);
+    await engine.generate({ desc, rows, policy });
+    assert.equal(core.calls.layoutSchema.at(-1).rows, rows);
+    assert.equal(core.calls.prompt.at(-1).rows, rows);
+
+    const remote = engineWith({ options: { remoteFallback: async () => ({ layout: "cards", primary: "title" }) } });
+    await remote.engine.generate({ desc, rows, policy });
+    assert.equal(remote.core.calls.layoutSchema.at(-1).rows, rows);
+  });
+});
+
+describe("worker URL trust (P1)", () => {
+  test("checkWebllmUrl: same origin and the CDN allowlist only", () => {
+    const base = "https://app.example/demo/";
+    assert.deepEqual([...TRUSTED_WEBLLM_ORIGINS], ["https://cdn.jsdelivr.net", "https://esm.sh", "https://unpkg.com"]);
+    assert.equal(checkWebllmUrl("https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm", { base }), "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm");
+    assert.equal(checkWebllmUrl("https://esm.sh/@mlc-ai/web-llm@0.2.88", { base }), "https://esm.sh/@mlc-ai/web-llm@0.2.88");
+    assert.equal(checkWebllmUrl("https://unpkg.com/@mlc-ai/web-llm@0.2.88/lib/index.js", { base }), "https://unpkg.com/@mlc-ai/web-llm@0.2.88/lib/index.js");
+    assert.equal(checkWebllmUrl("../vendor/web-llm.js", { base }), "https://app.example/vendor/web-llm.js");
+    assert.throws(() => checkWebllmUrl("https://evil.example/x.js", { base }), { name: "SecurityError" });
+    assert.throws(() => checkWebllmUrl("http://cdn.jsdelivr.net/npm/x", { base }), { name: "SecurityError" }, "CDNs over https only");
+    assert.throws(() => checkWebllmUrl("https://cdn.jsdelivr.net.evil.example/x", { base }), { name: "SecurityError" });
+    assert.throws(() => checkWebllmUrl("data:text/javascript,1", { base, allowUntrusted: true }), TypeError);
+    assert.equal(checkWebllmUrl("https://evil.example/x.js", { base, allowUntrusted: true }), "https://evil.example/x.js");
+  });
+});
+
+// A SharedWorker stand-in: records what each page posts and answers RPCs.
+function fakeSharedWorker({ throwOn = null } = {}) {
+  const made = [];
+  class FakeSharedWorker {
+    constructor(url, opts) {
+      this.url = url;
+      this.opts = opts;
+      this.onerror = null;
+      const port = {
+        sent: [],
+        closed: false,
+        onmessage: null,
+        start() {},
+        close() { port.closed = true; },
+        postMessage(msg) {
+          if (port.closed) throw new Error("port closed");
+          if (throwOn && msg.type === throwOn) throw new DOMException("could not be cloned", "DataCloneError");
+          port.sent.push(msg);
+          if (msg.id) queueMicrotask(() => port.onmessage && port.onmessage({ data: { id: msg.id, ok: true, value: { type: msg.type } } }));
+        },
+      };
+      this.port = port;
+      made.push(this);
+    }
+  }
+  return { FakeSharedWorker, made };
+}
+
+describe("SharedWorkerBackend RPC and port cleanup (P1)", () => {
+  const make = (fake, extra = {}) => new SharedWorkerBackend({
+    webllmUrl: "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm",
+    sharedWorkerUrl: "https://app.example/src/webgpu/shared-worker.js",
+    SharedWorkerImpl: fake.FakeSharedWorker,
+    ...extra,
+  });
+
+  test("the WebLLM build is bound into the worker's script URL", async () => {
+    const fake = fakeSharedWorker();
+    const b = make(fake);
+    await b.load(A, null, () => {});
+    const url = new URL(fake.made[0].url);
+    assert.equal(url.searchParams.get("webllm"), "https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm");
+    assert.equal(url.searchParams.get("trust"), null);
+    const untrusted = make(fakeSharedWorker(), { allowUntrusted: true });
+    assert.equal(new URL(untrusted.scriptUrl()).searchParams.get("trust"), "any");
+  });
+
+  test("a postMessage() that throws rejects the call and leaves no pending entry", async () => {
+    const fake = fakeSharedWorker({ throwOn: "complete" });
+    const b = make(fake);
+    await b.load(A, null, () => {});
+    await assert.rejects(b.complete({ messages: [] }), { name: "DataCloneError" });
+    assert.equal(b.pending.size, 0);
+  });
+
+  test("dispose() and reset() detach and close the port, rejecting pending calls", async () => {
+    const fake = fakeSharedWorker();
+    const b = make(fake);
+    await b.load(A, null, () => {});
+    const port = fake.made[0].port;
+    const stuck = new Promise((resolve, reject) => b.pending.set(999, { resolve, reject }));
+    b.dispose();
+    await assert.rejects(stuck, { name: "AbortError" });
+    assert.ok(port.sent.some((m) => m.type === "detach"));
+    assert.equal(port.closed, true);
+    assert.equal(b.port, null);
+
+    const fake2 = fakeSharedWorker();
+    const c = make(fake2);
+    await c.load(A, null, () => {});
+    await c.reset("Aborted()");
+    const p2 = fake2.made[0].port;
+    assert.deepEqual(p2.sent.map((m) => m.type).slice(-2), ["reset", "detach"]);
+    assert.equal(p2.closed, true);
+  });
+
+  test("a worker error or failed handshake detaches too", async () => {
+    const fake = fakeSharedWorker();
+    const b = make(fake);
+    await b.load(A, null, () => {});
+    const w = fake.made[0];
+    w.onerror({ message: "boom" });
+    assert.ok(w.port.sent.some((m) => m.type === "detach"));
+    assert.equal(w.port.closed, true);
+
+    class Silent extends fakeSharedWorker().FakeSharedWorker {
+      constructor(...args) { super(...args); const post = this.port.postMessage; this.port.postMessage = (m) => { if (!m.id) post(m); else this.port.sent.push(m); }; }
+    }
+    const silent = new SharedWorkerBackend({ webllmUrl: "https://esm.sh/x", sharedWorkerUrl: "https://app.example/sw.js", SharedWorkerImpl: Silent, handshakeMs: 20 });
+    await assert.rejects(silent.load(A, null, () => {}), /handshake: timed out/);
+    assert.equal(silent.port, null);
+    assert.equal(silent.pending.size, 0);
+  });
+});
+
+describe("SharedWorker host: URL trust and config drift (P1)", () => {
+  const scopeFor = (query) => ({ location: { href: `https://app.example/src/webgpu/shared-worker.js${query}` }, navigator: {}, close() {} });
+  const cfg = (url) => ({ model_list: [{ model_id: A, model: url, model_lib: "lib.wasm" }] });
+
+  function fakeWebllm() {
+    const log = { imports: [], reloads: [], configs: [] };
+    const mod = {
+      MLCEngine: class {
+        constructor({ appConfig }) { log.configs.push(appConfig); this.chat = { completions: { create: async () => answer() } }; }
+        setAppConfig(c) { log.configs.push(c); }
+        setInitProgressCallback() {}
+        async reload(id) { log.reloads.push(id); }
+      },
+    };
+    return { log, importModule: async (url) => { log.imports.push(url); return mod; } };
+  }
+
+  function rpc(host) {
+    const port = { replies: [], postMessage(m) { port.replies.push(m); }, close() {} };
+    let id = 0;
+    return async (msg) => {
+      const mine = ++id;
+      await host.handle(port, { id: mine, ...msg });
+      return port.replies.find((r) => r.id === mine);
+    };
+  }
+
+  test("reloads when the appConfig entry changes for the same model id", async () => {
+    const { log, importModule } = fakeWebllm();
+    const host = createSharedHost(scopeFor(""), { importModule });
+    const call = rpc(host);
+    assert.equal((await call({ type: "load", modelId: A, appConfig: cfg("https://w.example/v1/") })).ok, true);
+    assert.equal((await call({ type: "load", modelId: A, appConfig: cfg("https://w.example/v1/") })).ok, true);
+    assert.deepEqual(log.reloads, [A], "same config: reused");
+    const r = await call({ type: "complete", modelId: A, appConfig: cfg("https://w.example/v2/"), request: {} });
+    assert.equal(r.ok, true);
+    assert.deepEqual(log.reloads, [A, A], "new weights URL: reloaded, not silently reused");
+    assert.equal(host.state.modelConfigHash, modelConfigHash(cfg("https://w.example/v2/"), A));
+    assert.deepEqual(log.imports, ["https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.88/+esm"]);
+  });
+
+  test("refuses an untrusted bound URL before importing", async () => {
+    const { log, importModule } = fakeWebllm();
+    const host = createSharedHost(scopeFor(`?webllm=${encodeURIComponent("https://evil.example/x.js")}`), { importModule });
+    const r = await rpc(host)({ type: "load", modelId: A, appConfig: null });
+    assert.equal(r.ok, false);
+    assert.equal(r.error.name, "SecurityError");
+    assert.deepEqual(log.imports, []);
+  });
+
+  test("accepts same-origin builds, and untrusted ones only with trust=any", async () => {
+    const same = fakeWebllm();
+    const host = createSharedHost(scopeFor(`?webllm=${encodeURIComponent("/vendor/web-llm.js")}`), { importModule: same.importModule });
+    assert.equal((await rpc(host)({ type: "load", modelId: A })).ok, true);
+    assert.deepEqual(same.log.imports, ["https://app.example/vendor/web-llm.js"]);
+
+    const any = fakeWebllm();
+    const host2 = createSharedHost(scopeFor(`?webllm=${encodeURIComponent("https://evil.example/x.js")}&trust=any`), { importModule: any.importModule });
+    assert.equal((await rpc(host2)({ type: "load", modelId: A })).ok, true);
+  });
+
+  test("a page cannot switch the bound build through a message", async () => {
+    const { log, importModule } = fakeWebllm();
+    const host = createSharedHost(scopeFor(""), { importModule });
+    const r = await rpc(host)({ type: "load", modelId: A, webllmUrl: "https://esm.sh/@mlc-ai/web-llm@0.2.80" });
+    assert.equal(r.ok, false);
+    assert.match(r.error.message, /this shared engine runs/);
+    assert.deepEqual(log.imports, []);
   });
 });

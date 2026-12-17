@@ -14,6 +14,9 @@ const view = $("view");
 
 const engine = createEngine({
   preferSharedWorker: true,
+  // c0ze.github.io hosts several projects on one origin (one IndexedDB):
+  // keep this playground's cached specs apart from theirs.
+  namespace: "genui-webgpu-demo",
   onProgress: (report) => {
     const bar = $("progress-bar");
     bar.parentElement.hidden = false;
@@ -298,11 +301,20 @@ async function initModels() {
     sel.appendChild(opt);
   }
   sel.value = await engine.defaultModel();
+  // peekCache() looks up specs for engine.options.model before anything is
+  // loaded, so keep it on the selected model from the start.
+  engine.options.model = sel.value || null;
   $("load").disabled = !hasGpu;
   $("model-status").textContent = hasGpu
     ? "WebGPU found. Rules draw instantly; load a model to let it choose. The first download is cached by the browser."
     : "No WebGPU adapter here: rules only. Use a recent Chrome or Edge to run the model.";
 }
+
+$("model").addEventListener("change", () => {
+  engine.options.model = $("model").value || null;
+  // Not loaded yet: redraw so a spec cached for this model shows in 0 ms.
+  if (!engine.ready) view.engine = engine;
+});
 
 $("load").addEventListener("click", async () => {
   $("load").disabled = true;
@@ -321,9 +333,22 @@ $("load").addEventListener("click", async () => {
 // ---- tabs & snippets --------------------------------------------------------------------------------
 
 const SNIPPETS = {
-  install: `npm install miniui-gen
-# optional peers: @mlc-ai/web-llm (WebGPU model), react (the <GenUI /> wrapper)`,
-  html: `<script type="module">
+  install: `# from GitHub
+npm install github:c0ze/genui-webgpu
+# or from the npm registry, once published there
+npm install miniui-gen
+# optional peers: react (the <GenUI /> wrapper) and @mlc-ai/web-llm (only to
+# self-host WebLLM via webllmUrl; by default it is imported from jsDelivr)`,
+  html: `<!-- No bundler: map the bare specifiers to files the browser can fetch.
+     Self-host node_modules/miniui-gen/ (needed for the model's workers),
+     or use a CDN such as jsDelivr for a rules/remote-only page. -->
+<script type="importmap">
+{ "imports": {
+    "miniui-gen/components": "/node_modules/miniui-gen/src/components/index.js",
+    "miniui-gen/webgpu": "/node_modules/miniui-gen/src/webgpu/index.js"
+} }
+</script>
+<script type="module">
   import { registerGenUIElement } from "miniui-gen/components";
   import { createEngine } from "miniui-gen/webgpu";
   registerGenUIElement();                       // defines <gen-ui>
@@ -364,7 +389,7 @@ await genui.engine.load();                           // best model this origin c
 <GenUI data={rows} contract="editorial_broadsheet" hint="newest first"
        engine={engine} registry={registry}
        actions={[{ id: "open", label: "Open" }]}
-       onSelect={(row) => navigate(\`/items/\${row.id}\`)} />`,
+       onSelect={({ row }) => navigate(\`/items/\${row.id}\`)} />`,
   remote: `import { createEngine } from "miniui-gen/webgpu";
 
 // Phones and browsers without WebGPU: ask your server, else deterministic rules.

@@ -7,8 +7,10 @@
 //
 // The model runs in a SharedWorker (one engine per origin, shared by every tab
 // and every <gen-ui> on the page) or, where SharedWorker or WebGPU-in-workers is
-// missing, in a dedicated module worker. Every engine call is serialized, so two
-// elements asking at once never race or load the model twice.
+// missing, in a dedicated module worker. Every engine call, model loads and
+// switches included, is serialized, so two elements asking at once never race
+// or load the model twice, and an answer is always labelled and cached under
+// the model (and model configuration) that produced it.
 //
 // Positional schema mode replaces each dataset's own keys with fixed slot ids
 // (f0…f15), so the JSON schema, and the grammar XGrammar compiles from it, is the
@@ -17,10 +19,12 @@
 // MiniUI checkpoints were trained on exact keys, so they default to exact mode.
 
 import { SpecCache } from "./cache.js";
+import { checkWebllmUrl, modelConfigHash } from "./config.js";
 
 export const WEBLLM_VERSION = "0.2.88";
 export const DEFAULT_WEBLLM_URL = `https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@${WEBLLM_VERSION}/+esm`;
 export const DEFAULT_TIMEOUT_MS = 90_000;
+export const DEFAULT_LOAD_TIMEOUT_MS = 180_000;
 export const FALLBACK_MODEL = "Qwen3-1.7B-q4f16_1-MLC";
 const SHARED_WORKER_NAME = "miniui-gen-webgpu";
 
@@ -160,14 +164,44 @@ export function registryKey(registry) {
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
+
+function abortError(message) {
+  let err;
+  try { err = new DOMException(message, "AbortError"); } catch { err = new Error(message); err.name = "AbortError"; }
+  return err;
+}
+
+function notReadyError() {
+  const err = new Error("no model is loaded");
+  err.name = "NotReadyError";
+  return err;
+}
+
+const safeDispose = (backend) => {
+  if (!backend) return;
+  try { backend.dispose(); } catch { /* ignore */ }
+};
+
+// A unique token per engine, and per remoteFallback function, so independent
+// fallbacks never share cache entries unless a remoteCacheKey says they may.
+let instanceCount = 0;
+const nextInstanceId = () => `${(++instanceCount).toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+const fnIds = new WeakMap();
+let fnCount = 0;
+const fnId = (fn) => {
+  if (!fnIds.has(fn)) fnIds.set(fn, (++fnCount).toString(36));
+  return fnIds.get(fn);
+};
+
 // ---- backends ------------------------------------------------------------------------
 
 // Dedicated module worker, driven by WebLLM's own CreateWebWorkerMLCEngine.
-class DedicatedWorkerBackend {
-  constructor({ webllmUrl, workerUrl }) {
+export class DedicatedWorkerBackend {
+  constructor({ webllmUrl, workerUrl, allowUntrusted = false }) {
     this.kind = "worker";
     this.webllmUrl = webllmUrl;
     this.workerUrl = workerUrl;
+    this.allowUntrusted = allowUntrusted;
     this.worker = null;
     this.engine = null;
   }
@@ -176,6 +210,7 @@ class DedicatedWorkerBackend {
     const webllm = await import(this.webllmUrl);
     const url = new URL(this.workerUrl);
     url.searchParams.set("webllm", this.webllmUrl);
+    if (this.allowUntrusted) url.searchParams.set("trust", "any");
     this.worker = new Worker(url, { type: "module" });
     const failed = new Promise((_, reject) => {
       this.worker.addEventListener("error", (e) => reject(new Error(`worker failed: ${e.message || "script error"}`)), { once: true });
@@ -186,7 +221,10 @@ class DedicatedWorkerBackend {
     ]);
   }
 
-  complete(request) { return this.engine.chat.completions.create(request); }
+  complete(request) {
+    if (!this.engine) return Promise.reject(new Error("ModelNotLoaded: the worker was disposed"));
+    return this.engine.chat.completions.create(request);
+  }
 
   dispose() {
     if (this.worker) this.worker.terminate();
@@ -196,13 +234,25 @@ class DedicatedWorkerBackend {
 }
 
 // One engine per origin in a SharedWorker; requests multiplexed over a MessagePort.
-class SharedWorkerBackend {
-  constructor({ webllmUrl, sharedWorkerUrl, name = SHARED_WORKER_NAME, handshakeMs = 10_000 }) {
+// The WebLLM build is part of the worker's script URL, so pages on different
+// builds never share (or fight over) one worker.
+export class SharedWorkerBackend {
+  constructor({
+    webllmUrl,
+    sharedWorkerUrl,
+    allowUntrusted = false,
+    name = SHARED_WORKER_NAME,
+    handshakeMs = 10_000,
+    SharedWorkerImpl = null,
+  }) {
     this.kind = "shared-worker";
     this.webllmUrl = webllmUrl;
     this.sharedWorkerUrl = sharedWorkerUrl;
+    this.allowUntrusted = allowUntrusted;
     this.name = name;
     this.handshakeMs = handshakeMs;
+    this.SharedWorkerImpl = SharedWorkerImpl;
+    this.worker = null;
     this.port = null;
     this.pending = new Map();
     this.nextId = 1;
@@ -211,16 +261,31 @@ class SharedWorkerBackend {
     this.appConfig = null;
   }
 
-  async connect() {
-    if (this.port) return;
+  scriptUrl() {
     const url = new URL(this.sharedWorkerUrl);
     url.searchParams.set("webllm", this.webllmUrl);
-    const worker = new SharedWorker(url, { type: "module", name: this.name });
-    this.port = worker.port;
-    this.port.onmessage = (e) => this.receive(e.data);
-    worker.onerror = (e) => this.failAll(new Error(`shared worker failed: ${e.message || "script error"}`));
-    this.port.start();
-    await withTimeout(this.call("hello"), this.handshakeMs, "shared worker handshake");
+    if (this.allowUntrusted) url.searchParams.set("trust", "any");
+    return url.href;
+  }
+
+  async connect() {
+    if (this.port) return;
+    const Impl = this.SharedWorkerImpl || globalThis.SharedWorker;
+    const worker = new Impl(this.scriptUrl(), { type: "module", name: this.name });
+    const port = worker.port;
+    this.worker = worker;
+    this.port = port;
+    port.onmessage = (e) => this.receive(e.data);
+    worker.onerror = (e) => {
+      if (this.port === port) this.drop(new Error(`shared worker failed: ${(e && e.message) || "script error"}`));
+    };
+    if (typeof port.start === "function") port.start();
+    try {
+      await withTimeout(this.call("hello"), this.handshakeMs, "shared worker handshake");
+    } catch (err) {
+      if (this.port === port) this.drop(err);
+      throw err;
+    }
   }
 
   receive(msg) {
@@ -241,21 +306,38 @@ class SharedWorkerBackend {
   call(type, payload = {}) {
     if (!this.port) return Promise.reject(new Error("shared worker not connected"));
     const id = this.nextId++;
+    const port = this.port;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      this.port.postMessage({ id, type, ...payload });
+      try {
+        port.postMessage({ id, type, ...payload });
+      } catch (err) {
+        // Uncloneable payload or a closed port: never leave the entry behind.
+        this.pending.delete(id);
+        reject(err);
+      }
     });
   }
 
   failAll(err) {
-    for (const p of this.pending.values()) p.reject(err);
+    const pending = [...this.pending.values()];
     this.pending.clear();
+    for (const p of pending) p.reject(err);
   }
 
+  // Reject every pending call, tell the worker this page is gone, close the port.
   drop(err) {
-    this.failAll(err);
-    if (this.port) { try { this.port.close(); } catch { /* closed */ } }
+    const port = this.port;
+    const worker = this.worker;
     this.port = null;
+    this.worker = null;
+    this.failAll(err);
+    if (port) {
+      try { port.postMessage({ type: "detach" }); } catch { /* closed */ }
+      try { port.close(); } catch { /* closed */ }
+      port.onmessage = null;
+    }
+    if (worker) worker.onerror = null;
   }
 
   async load(modelId, appConfig, onProgress) {
@@ -263,7 +345,7 @@ class SharedWorkerBackend {
     this.modelId = modelId;
     this.appConfig = appConfig ? JSON.parse(JSON.stringify(appConfig)) : null;
     await this.connect();
-    await this.call("load", { modelId, appConfig: this.appConfig, webllmUrl: this.webllmUrl });
+    return this.call("load", { modelId, appConfig: this.appConfig, webllmUrl: this.webllmUrl });
   }
 
   async complete(request) {
@@ -276,12 +358,11 @@ class SharedWorkerBackend {
   async reset(reason) {
     if (!this.port) return;
     try { await withTimeout(this.call("reset", { reason }), 2000, "shared worker reset"); } catch { /* already dead */ }
-    this.drop(new Error("reset"));
+    this.drop(new Error(`shared worker reset: ${reason || "reset"}`));
   }
 
   dispose() {
-    if (this.port) { try { this.port.postMessage({ type: "detach" }); } catch { /* closed */ } }
-    this.drop(new Error("disposed"));
+    this.drop(abortError("the shared worker backend was disposed"));
   }
 }
 
@@ -296,13 +377,20 @@ export class GenUIEngine extends BaseTarget {
    * @param {object} [options]
    * @param {string} [options.model]            model to load (default: the best available)
    * @param {string} [options.weightsBaseUrl]   where local fine-tuned weights live
-   * @param {string} [options.webllmUrl]        WebLLM ESM build
+   * @param {string} [options.webllmUrl]        WebLLM ESM build: same origin, jsDelivr, esm.sh or unpkg
+   * @param {boolean} [options.allowUntrustedWebllmUrl=false] lift the webllmUrl origin allowlist
    * @param {boolean} [options.preferSharedWorker=true]
    * @param {"positional"|"exact"|"auto"} [options.schemaMode="positional"]  for base models;
    *        fine-tuned checkpoints use "exact" unless schemaMode is set explicitly
    * @param {SpecCache|null} [options.cache]    spec cache (null disables caching)
+   * @param {string} [options.namespace]        cache-key namespace (apps sharing one origin)
    * @param {Function|null} [options.remoteFallback] async ({ desc, rows, hint, policy, schema }) => spec
+   * @param {string} [options.remoteCacheKey]   share remote answers between engines with this key
+   *        (default: private to this engine and this remoteFallback function)
+   * @param {object|string} [options.contract]  default policy for generate()/peekCache()
+   * @param {object} [options.registry]         default component registry for generate()/peekCache()
    * @param {number} [options.timeoutMs=90000]  per answer
+   * @param {number} [options.loadTimeoutMs=180000] per model-load step (WebLLM import, backend load)
    * @param {Function} [options.onProgress]     model download / load progress
    * @param {object[]} [options.models]         model descriptors (default DEFAULT_MODELS)
    * @param {object} [options.appConfig]        WebLLM appConfig (default: prebuilt + local)
@@ -316,9 +404,15 @@ export class GenUIEngine extends BaseTarget {
       model: null,
       weightsBaseUrl: defaultWeightsBase(),
       webllmUrl: DEFAULT_WEBLLM_URL,
+      allowUntrustedWebllmUrl: false,
       preferSharedWorker: true,
       remoteFallback: null,
+      remoteCacheKey: null,
+      namespace: null,
+      contract: null,
+      registry: null,
       timeoutMs: DEFAULT_TIMEOUT_MS,
+      loadTimeoutMs: DEFAULT_LOAD_TIMEOUT_MS,
       onProgress: null,
       models: DEFAULT_MODELS,
       appConfig: null,
@@ -328,13 +422,23 @@ export class GenUIEngine extends BaseTarget {
       schemaMode: explicitMode ? options.schemaMode : "positional",
     };
     this.schemaModeExplicit = explicitMode;
+    this.instanceId = nextInstanceId();
     this.cache = options.cache === undefined ? new SpecCache() : options.cache;
-    this.remoteFallback = this.options.remoteFallback;
     this.modelId = null;
+    this.modelConfigHash = null;
+    this.requestedModel = null;
     this.backend = null;
     this._state = "idle";
     this._error = null;
     this._loading = null;
+    this._loadingId = null;
+    // Bumped by dispose(), every model load or switch and every reload: a
+    // completion or load that captured an older epoch is stale.
+    this._epoch = 0;
+    // Bumped by dispose() only: cancels load() calls queued before it.
+    this._disposals = 0;
+    this._pendingBackend = null;
+    this._abortLoad = null;
     this._queue = Promise.resolve();
     this._inflight = new Map();
     this._core = null;
@@ -356,6 +460,20 @@ export class GenUIEngine extends BaseTarget {
 
   get ready() { return this._state === "ready" && !!this.backend; }
   get loaded() { return this.ready; }
+  get epoch() { return this._epoch; }
+
+  get remoteFallback() { return this.options.remoteFallback; }
+  set remoteFallback(fn) { this.options.remoteFallback = typeof fn === "function" ? fn : null; }
+  get hasRemoteFallback() { return typeof this.options.remoteFallback === "function"; }
+
+  get namespace() { return this.options.namespace ? String(this.options.namespace) : ""; }
+
+  /** Cache identity of remote answers: shared only through an explicit remoteCacheKey. */
+  get remoteCacheId() {
+    if (this.options.remoteCacheKey) return `remote:${this.options.remoteCacheKey}`;
+    const fn = this.options.remoteFallback;
+    return `remote_${this.instanceId}${typeof fn === "function" ? `_${fnId(fn)}` : ""}`;
+  }
 
   setState(state, extra = {}) {
     this._state = state;
@@ -409,6 +527,31 @@ export class GenUIEngine extends BaseTarget {
     return defaultSchemaMode(modelId) === "exact" ? "exact" : this.options.schemaMode;
   }
 
+  /** The validated WebLLM URL (throws on an untrusted origin unless allowed). */
+  webllmUrl() {
+    const base = typeof location !== "undefined" && location && location.href ? location.href : import.meta.url;
+    return checkWebllmUrl(this.options.webllmUrl, { base, allowUntrusted: !!this.options.allowUntrustedWebllmUrl });
+  }
+
+  /**
+   * Identity of a model's effective configuration (part of the cache key):
+   * the appConfig entry when one is given, otherwise the WebLLM build plus,
+   * for local fine-tunes, their weights URL. Computable before loading, so
+   * peekCache() and a loaded engine agree.
+   */
+  configHashFor(modelId) {
+    if (!modelId) return "";
+    if (this.options.appConfig) return modelConfigHash(this.options.appConfig, modelId);
+    if (this.options.backend) return modelConfigHash(null, modelId);
+    const d = this.descriptor(modelId);
+    const entry = { model_id: modelId, webllm: String(this.options.webllmUrl) };
+    if (d && d.local) {
+      try { entry.model = localModelUrl(modelId, this.options.weightsBaseUrl); } catch { entry.model = String(this.options.weightsBaseUrl); }
+      entry.base = d.base || null;
+    }
+    return modelConfigHash({ model_list: [entry] }, modelId);
+  }
+
   /** Models usable here: prebuilts always, local fine-tunes only when their weights answer. */
   async availableModels() {
     const out = [];
@@ -431,7 +574,7 @@ export class GenUIEngine extends BaseTarget {
   async appConfigFor() {
     if (this.options.appConfig) return this.options.appConfig;
     if (this.options.backend) return null;
-    const webllm = await import(this.options.webllmUrl);
+    const webllm = await import(this.webllmUrl());
     const prebuilt = webllm.prebuiltAppConfig;
     const local = [];
     for (const m of this.options.models) {
@@ -445,25 +588,33 @@ export class GenUIEngine extends BaseTarget {
   makeBackend(kind) {
     const custom = this.options.backend;
     if (custom) return typeof custom === "function" ? custom(kind) : custom;
-    const webllmUrl = this.options.webllmUrl;
+    const webllmUrl = this.webllmUrl();
+    const allowUntrusted = !!this.options.allowUntrustedWebllmUrl;
     if (kind === "shared-worker") {
-      return new SharedWorkerBackend({ webllmUrl, sharedWorkerUrl: new URL("./shared-worker.js", import.meta.url).href });
+      return new SharedWorkerBackend({ webllmUrl, allowUntrusted, sharedWorkerUrl: new URL("./shared-worker.js", import.meta.url).href });
     }
-    return new DedicatedWorkerBackend({ webllmUrl, workerUrl: new URL("./worker.js", import.meta.url).href });
+    return new DedicatedWorkerBackend({ webllmUrl, allowUntrusted, workerUrl: new URL("./worker.js", import.meta.url).href });
   }
 
   // -- loading -------------------------------------------------------------------------------
 
   /**
-   * Load a model (default: defaultModel()). Concurrent calls are serialized: the
-   * same model shares one load, a different one waits for the current load.
+   * Load a model (default: defaultModel()). Loads run in the same queue as
+   * completions: a switch waits for the answers already asked of the current
+   * model, and answers asked after it run on the new one. The same model
+   * shares one load. dispose() cancels a pending or running load.
    */
   load(modelId) {
     if (this._loading && (!modelId || modelId === this._loadingId)) return this._loading;
-    const prev = this._loading || Promise.resolve();
-    const p = prev.catch(() => {}).then(async () => {
+    const disposals = this._disposals;
+    const cancelled = () => abortError("load() was cancelled: the engine was disposed");
+    const p = this.enqueue(async () => {
+      if (this._disposals !== disposals) throw cancelled();
       const want = modelId || (await this.defaultModel());
-      if (this.ready && (this.modelId === want || this.requestedModel === want)) return this.status;
+      if (this._disposals !== disposals) throw cancelled();
+      if (this.ready && (this.modelId === want || this.requestedModel === want) && this.modelConfigHash === this.configHashFor(this.modelId)) {
+        return this.status;
+      }
       return this._doLoad(want);
     });
     this._loading = p;
@@ -473,75 +624,135 @@ export class GenUIEngine extends BaseTarget {
     return p;
   }
 
-  async _doLoad(requested) {
+  // Runs inside the queue. Never leaves the engine "ready" on a model that a
+  // dispose() (or a newer load) superseded while it was loading.
+  async _doLoad(requested, { as = requested } = {}) {
+    const epoch = ++this._epoch;
+    const alive = () => this._epoch === epoch;
+    const cancelled = () => abortError(`loading ${requested} was cancelled: the engine was disposed`);
+    let abort = null;
+    const cancel = new Promise((_, reject) => { abort = () => reject(cancelled()); });
+    cancel.catch(() => {});
+    this._abortLoad = abort;
+    const guard = (p) => Promise.race([p, cancel]);
     const custom = !!this.options.backend;
-    if (!custom && !(await this.hasWebGPU())) {
-      const err = new Error("WebGPU is not available in this browser");
-      this.setState("error", { error: err });
-      throw err;
-    }
+    const loadTimeoutMs = this.options.loadTimeoutMs ?? DEFAULT_LOAD_TIMEOUT_MS;
+    const step = (fn) => guard(withTimeout(Promise.resolve().then(fn), loadTimeoutMs, "model load"));
 
-    let id = requested;
-    const d = this.descriptor(requested);
-    if (!custom && d && d.local) {
-      const hosted = await detectLocalModel(localModelUrl(d.id, this.options.weightsBaseUrl));
-      if (!hosted) {
-        id = d.fallback || FALLBACK_MODEL;
-        this.progress({ progress: 0, text: `${d.id} is not hosted here; using ${id}` });
+    try {
+      if (!custom) this.webllmUrl(); // reject an untrusted WebLLM build before anything else
+      if (!custom && !(await guard(this.hasWebGPU()))) throw new Error("WebGPU is not available in this browser");
+
+      let id = requested;
+      const d = this.descriptor(requested);
+      if (!custom && d && d.local) {
+        const hosted = await guard(detectLocalModel(localModelUrl(d.id, this.options.weightsBaseUrl)));
+        if (!hosted) {
+          id = d.fallback || FALLBACK_MODEL;
+          this.progress({ progress: 0, text: `${d.id} is not hosted here; using ${id}` });
+        }
       }
-    }
+      if (!alive()) throw cancelled();
 
-    this.dispose();
-    this.requestedModel = requested;
-    this.setState("loading", { modelId: id });
-    const t0 = now();
-    const appConfig = await this.appConfigFor();
-    const onProgress = (report) => this.progress(report);
+      this._teardown();
+      this.requestedModel = as;
+      this.setState("loading", { modelId: id });
+      const t0 = now();
+      const appConfig = await step(() => this.appConfigFor());
+      if (!alive()) throw cancelled();
+      const configHash = this.configHashFor(id);
+      const onProgress = (report) => { if (alive()) this.progress(report); };
 
-    const order = [];
-    if (this.options.preferSharedWorker && (custom || typeof SharedWorker !== "undefined")) order.push("shared-worker");
-    order.push("worker");
+      const order = [];
+      if (this.options.preferSharedWorker && (custom || typeof SharedWorker !== "undefined")) order.push("shared-worker");
+      order.push("worker");
 
-    let lastErr;
-    for (const kind of order) {
-      const backend = this.makeBackend(kind);
-      try {
-        await backend.load(id, appConfig, onProgress);
+      let lastErr;
+      for (const kind of order) {
+        const backend = this.makeBackend(kind);
+        this._pendingBackend = backend;
+        try {
+          await step(() => backend.load(id, appConfig, onProgress));
+        } catch (err) {
+          lastErr = err;
+          safeDispose(backend);
+          if (!alive()) throw cancelled();
+          if (custom) break;
+          continue;
+        } finally {
+          if (this._pendingBackend === backend) this._pendingBackend = null;
+        }
+        if (!alive()) {
+          safeDispose(backend);
+          throw cancelled();
+        }
         this.backend = backend;
         this.modelId = id;
+        this.modelConfigHash = configHash;
         this.setState("ready", { modelId: id, loadMs: Math.round(now() - t0) });
         return this.status;
-      } catch (err) {
-        lastErr = err;
-        try { backend.dispose(); } catch { /* ignore */ }
-        if (custom) break;
       }
+      throw lastErr || new Error(`could not load ${id}`);
+    } catch (err) {
+      if (alive()) {
+        this._teardown();
+        this.setState("error", { error: err });
+      }
+      throw err;
+    } finally {
+      if (this._abortLoad === abort) this._abortLoad = null;
     }
-    this.setState("error", { error: lastErr });
-    throw lastErr;
   }
 
-  async _reload(reason) {
-    const id = this.modelId;
+  // Runs inside the queue, for the model `ctx` was answered by.
+  async _reload(ctx, reason) {
+    const stale = () => abortError("the engine changed while answering");
+    if (ctx.epoch !== this._epoch) throw stale();
     const backend = this.backend;
-    if (backend && typeof backend.reset === "function") await backend.reset(reason);
-    this.dispose();
-    if (!id) throw new Error("no model to reload");
-    this.progress({ progress: 0, text: `Reloading ${id} (${reason})…` });
-    await this.load(id);
+    if (backend && typeof backend.reset === "function") {
+      try { await backend.reset(reason); } catch { /* already dead */ }
+    }
+    if (ctx.epoch !== this._epoch) throw stale();
+    this._teardown();
+    this.progress({ progress: 0, text: `Reloading ${ctx.modelId} (${reason})…` });
+    await this._doLoad(ctx.modelId, { as: this.requestedModel || ctx.modelId });
+  }
+
+  // Drop the backend without touching the epoch or the state.
+  _teardown() {
+    const backend = this.backend;
+    this.backend = null;
+    this.modelId = null;
+    this.modelConfigHash = null;
+    safeDispose(backend);
+  }
+
+  // Drop the backend and make every captured context stale.
+  _invalidate() {
+    this._epoch++;
+    this._teardown();
   }
 
   // -- generation ---------------------------------------------------------------------------
 
-  /** Serialize engine calls: one completion at a time per engine. */
+  /** Serialize engine calls: one completion (or model load) at a time per engine. */
   enqueue(fn) {
     const run = this._queue.then(fn, fn);
     this._queue = run.then(() => {}, () => {});
     return run;
   }
 
-  async _complete(messages, schema) {
-    if (!this.backend) throw new Error("ModelNotLoaded: the engine was disposed");
+  // The model a queued task runs on, captured once: every result of that task
+  // is labelled and cached under exactly this backend, id, config and epoch.
+  _context() {
+    if (!this.ready) throw notReadyError();
+    return { backend: this.backend, modelId: this.modelId, modelConfigHash: this.modelConfigHash, epoch: this._epoch };
+  }
+
+  _complete(ctx, messages, schema) {
+    if (!ctx.backend || ctx.epoch !== this._epoch || this.backend !== ctx.backend) {
+      return Promise.reject(abortError("ModelNotLoaded: the engine was disposed or switched models"));
+    }
     const request = {
       messages,
       response_format: { type: "json_object", schema: JSON.stringify(schema) },
@@ -549,31 +760,53 @@ export class GenUIEngine extends BaseTarget {
       max_tokens: 512,
       extra_body: { enable_thinking: false },
     };
-    return withTimeout(this.backend.complete(request), this.options.timeoutMs, "no answer");
+    return withTimeout(Promise.resolve().then(() => ctx.backend.complete(request)), this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS, "no answer");
   }
 
   async _askModel({ desc, rows, hint, policy, registry, schemaMode }) {
     const core = await this.core();
-    const opts = { schemaMode, registry };
-    const messages = core.prompt(desc, rows, hint, policy, opts);
-    const schema = core.layoutSchema(desc, policy, opts);
-    let t0 = 0;
-    // The retry runs inside the queue, so requests queued behind this one wait
-    // for the reloaded worker instead of hitting the dead one.
-    const reply = await this.enqueue(async () => {
-      t0 = now();
+    // Prompt, schema and mode are built inside the queue from the model that
+    // actually answers, so a load queued ahead of this request cannot leave a
+    // positional prompt on an exact-key model (or a label on the wrong model).
+    const run = await this.enqueue(async () => {
+      let ctx = this._context();
+      const mode = this.resolveSchemaMode(ctx.modelId, schemaMode);
+      const opts = { schemaMode: mode, registry, rows };
+      const messages = core.prompt(desc, rows, hint, policy, opts);
+      const schema = core.layoutSchema(desc, policy, opts);
+      const t0 = now();
       try {
-        return await this._complete(messages, schema);
+        let reply;
+        try {
+          reply = await this._complete(ctx, messages, schema);
+        } catch (err) {
+          // The retry runs inside the queue, so requests queued behind this one
+          // wait for the reloaded worker instead of hitting the dead one. A
+          // stale context (disposed or switched meanwhile) is never reloaded.
+          if (!isDeadWorkerError(err) || ctx.epoch !== this._epoch) throw err;
+          await this._reload(ctx, messageOf(err).slice(0, 80));
+          const next = this._context();
+          if (next.modelId !== ctx.modelId || next.modelConfigHash !== ctx.modelConfigHash) {
+            throw new Error(`the model changed during a reload (${ctx.modelId} -> ${next.modelId})`);
+          }
+          ctx = next;
+          reply = await this._complete(ctx, messages, schema);
+        }
+        return { reply, ctx, mode, ms: Math.round(now() - t0) };
       } catch (err) {
-        if (!isDeadWorkerError(err)) throw err;
-        await this._reload(messageOf(err).slice(0, 80));
-        return this._complete(messages, schema);
+        // A dead worker or lost device on the model that is still current:
+        // drop it here, inside the queue, so a load queued next is unaffected.
+        if (ctx.epoch === this._epoch && (isLostDevice(err) || isDeadWorkerError(err))) {
+          this._invalidate();
+          this.setState("error", { error: err });
+        }
+        throw err;
       }
     });
-    const ms = Math.round(now() - t0);
+    const { reply, ctx, mode, ms } = run;
     const raw = reply && reply.choices ? reply.choices[0].message.content : reply;
     let spec = parseSpec(raw);
-    if (schemaMode === "positional" && typeof core.decodePositional === "function") spec = core.decodePositional(spec, desc);
+    if (mode === "positional" && typeof core.decodePositional === "function") spec = core.decodePositional(spec, desc);
     spec = core.tidy(spec, desc, rows, policy, { registry });
     const u = (reply && reply.usage) || {};
     const tps = u.extra && u.extra.decode_tokens_per_s;
@@ -583,11 +816,30 @@ export class GenUIEngine extends BaseTarget {
       tokens: u.completion_tokens,
       promptTokens: u.prompt_tokens,
       tps: typeof tps === "number" ? tps : undefined,
+      schemaMode: mode,
+      ctx,
     };
   }
 
   rules(core, desc, rows, policy, registry, extra = {}) {
     return { spec: core.heuristic(desc, rows, policy, { registry }), source: "rules", cached: false, ms: 0, ...extra };
+  }
+
+  // Engine defaults for callers that omit policy / registry.
+  _defaults(core, policy, registry) {
+    let p = policy || this.options.contract || null;
+    if (typeof p === "string" && typeof core.compilePolicy === "function") p = core.compilePolicy(p);
+    return { policy: p, registry: registry || this.options.registry || null };
+  }
+
+  _keyBase(core, { desc, hint, policy, registry }) {
+    return {
+      schemaSig: core.schemaSignature(desc),
+      policyHash: policy ? core.hashPolicy(policy) : "auto",
+      hint,
+      registryKey: registryKey(registry),
+      namespace: this.namespace,
+    };
   }
 
   /** Read-only cache lookup so an element can show a 0 ms cached spec before loading a model. */
@@ -596,14 +848,14 @@ export class GenUIEngine extends BaseTarget {
     const modelId = this.ready ? this.modelId : (this.options.model || null);
     if (!modelId) return null;
     const core = await this.core();
+    ({ policy, registry } = this._defaults(core, policy, registry));
+    rows = Array.isArray(rows) ? rows : [];
     const mode = this.resolveSchemaMode(modelId, schemaMode);
     const key = this.cache.makeKey({
-      schemaSig: core.schemaSignature(desc),
-      policyHash: policy ? core.hashPolicy(policy) : "auto",
-      hint,
+      ...this._keyBase(core, { desc, hint, policy, registry }),
       modelId,
+      modelConfigHash: this.ready ? this.modelConfigHash : this.configHashFor(modelId),
       schemaMode: mode,
-      registryKey: registryKey(registry),
     });
     const hit = await this.cache.get(key).catch(() => undefined);
     if (!hit || !hit.spec) return null;
@@ -618,26 +870,27 @@ export class GenUIEngine extends BaseTarget {
   }
 
   /**
-   * Generate a MiniUI spec for prepared data.
+   * Generate a MiniUI spec for prepared data. `policy` and `registry` default
+   * to the engine's `contract` and `registry` options.
    * @returns {Promise<{spec, source, cached, ms, tokens?, promptTokens?, tps?, schemaMode?, error?}>}
    */
   async generate({ desc, rows, hint = "", policy = null, registry = null, schemaMode } = {}) {
     if (!Array.isArray(desc) || !desc.length) throw new TypeError("generate() needs a non-empty desc (from prepare())");
     rows = Array.isArray(rows) ? rows : [];
     const core = await this.core();
+    ({ policy, registry } = this._defaults(core, policy, registry));
     const modelId = this.ready ? this.modelId : (this.options.model || null);
     const mode = this.resolveSchemaMode(modelId, schemaMode);
-    const base = {
-      schemaSig: core.schemaSignature(desc),
-      policyHash: policy ? core.hashPolicy(policy) : "auto",
-      hint,
-      schemaMode: mode,
-      registryKey: registryKey(registry),
-    };
+    const base = this._keyBase(core, { desc, hint, policy, registry });
 
     // 1. Cache.
     if (this.cache && modelId) {
-      const key = this.cache.makeKey({ ...base, modelId });
+      const key = this.cache.makeKey({
+        ...base,
+        modelId,
+        modelConfigHash: this.ready ? this.modelConfigHash : this.configHashFor(modelId),
+        schemaMode: mode,
+      });
       const hit = await this.cache.get(key).catch(() => undefined);
       if (hit && hit.spec) {
         return this.finish({
@@ -651,40 +904,53 @@ export class GenUIEngine extends BaseTarget {
       }
     }
 
-    // 2. The WebGPU model. Identical concurrent requests share one answer.
+    // 2. The WebGPU model. Identical concurrent requests on one model share one answer.
     if (this.ready) {
-      const key = this.cache ? this.cache.makeKey({ ...base, modelId }) : `${modelId}:${JSON.stringify(base)}`;
-      if (this._inflight.has(key)) return this._inflight.get(key);
+      const flightKey = JSON.stringify([this._epoch, modelId, this.modelConfigHash, mode, base]);
+      if (this._inflight.has(flightKey)) return this._inflight.get(flightKey);
       const task = (async () => {
         try {
-          const r = await this._askModel({ desc, rows, hint, policy, registry, schemaMode: mode });
-          const result = { ...r, source: this.modelId, cached: false, schemaMode: mode };
-          if (this.cache) await this.cache.set(key, { spec: r.spec, source: this.modelId, schemaMode: mode, tokens: r.tokens, tps: r.tps }).catch(() => {});
+          const r = await this._askModel({ desc, rows, hint, policy, registry, schemaMode });
+          const { ctx } = r;
+          // Labelled and cached strictly under the model that answered.
+          const result = {
+            spec: r.spec,
+            ms: r.ms,
+            tokens: r.tokens,
+            promptTokens: r.promptTokens,
+            tps: r.tps,
+            source: ctx.modelId,
+            cached: false,
+            schemaMode: r.schemaMode,
+          };
+          if (this.cache) {
+            const key = this.cache.makeKey({ ...base, modelId: ctx.modelId, modelConfigHash: ctx.modelConfigHash, schemaMode: r.schemaMode });
+            await this.cache
+              .set(key, { spec: r.spec, source: ctx.modelId, modelConfigHash: ctx.modelConfigHash, schemaMode: r.schemaMode, tokens: r.tokens, tps: r.tps })
+              .catch(() => {});
+          }
           return this.finish(result);
         } catch (err) {
-          if (isLostDevice(err) || isDeadWorkerError(err)) {
-            this.dispose();
-            this.setState("error", { error: err });
-          }
           this.emit("error", { error: messageOf(err) });
-          if (this.remoteFallback) return this._remote(core, { desc, rows, hint, policy, registry, base, error: err });
+          if (this.hasRemoteFallback) return this._remote(core, { desc, rows, hint, policy, registry, base, error: err });
           return this.finish(this.rules(core, desc, rows, policy, registry, { error: messageOf(err) }));
         } finally {
-          this._inflight.delete(key);
+          if (this._inflight.get(flightKey) === task) this._inflight.delete(flightKey);
         }
       })();
-      this._inflight.set(key, task);
+      this._inflight.set(flightKey, task);
       return task;
     }
 
     // 3. Remote fallback, 4. rules.
-    if (this.remoteFallback) return this._remote(core, { desc, rows, hint, policy, registry, base });
+    if (this.hasRemoteFallback) return this._remote(core, { desc, rows, hint, policy, registry, base });
     return this.finish(this.rules(core, desc, rows, policy, registry));
   }
 
   async _remote(core, { desc, rows, hint, policy, registry, base, error }) {
-    const opts = { ...base, schemaMode: "exact", modelId: "remote" };
-    const key = this.cache ? this.cache.makeKey(opts) : null;
+    const fallback = this.options.remoteFallback;
+    const remoteId = this.remoteCacheId;
+    const key = this.cache ? this.cache.makeKey({ ...base, schemaMode: "exact", modelId: remoteId }) : null;
     if (key) {
       const hit = await this.cache.get(key).catch(() => undefined);
       if (hit && hit.spec) {
@@ -693,10 +959,10 @@ export class GenUIEngine extends BaseTarget {
     }
     const t0 = now();
     try {
-      const schema = core.layoutSchema(desc, policy, { schemaMode: "exact", registry });
+      const schema = core.layoutSchema(desc, policy, { schemaMode: "exact", registry, rows });
       const raw = await withTimeout(
-        Promise.resolve(this.remoteFallback({ desc, rows, hint, policy, schema })),
-        this.options.timeoutMs,
+        Promise.resolve().then(() => fallback({ desc, rows, hint, policy, schema })),
+        this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
         "remote fallback",
       );
       const answer = raw && typeof raw === "object" && raw.spec ? raw.spec : raw;
@@ -715,15 +981,25 @@ export class GenUIEngine extends BaseTarget {
     return result;
   }
 
-  /** Terminate the worker (a SharedWorker stays up for other tabs; this page detaches). */
+  /**
+   * Terminate the worker (a SharedWorker stays up for other tabs; this page
+   * detaches). Cancels a pending or running load(): it rejects with an
+   * AbortError and the engine never becomes ready on that model.
+   */
   dispose() {
-    if (this.backend) {
-      try { this.backend.dispose(); } catch { /* ignore */ }
-    }
-    const had = !!this.backend;
-    this.backend = null;
-    this.modelId = null;
-    if (had) this.setState("idle");
+    const busy = !!this.backend || !!this._pendingBackend || this._state === "loading";
+    this._disposals++;
+    this._invalidate();
+    const pending = this._pendingBackend;
+    this._pendingBackend = null;
+    safeDispose(pending);
+    const abort = this._abortLoad;
+    this._abortLoad = null;
+    if (abort) abort();
+    this._loading = null;
+    this._loadingId = null;
+    this._inflight.clear();
+    if (busy) this.setState("idle");
   }
 }
 

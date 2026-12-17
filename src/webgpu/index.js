@@ -8,6 +8,7 @@ export {
   DEFAULT_MODELS,
   DEFAULT_WEBLLM_URL,
   DEFAULT_TIMEOUT_MS,
+  DEFAULT_LOAD_TIMEOUT_MS,
   FALLBACK_MODEL,
   WEBLLM_VERSION,
   defaultSchemaMode,
@@ -17,3 +18,4 @@ export {
   registryKey,
   stripThink,
 } from "./engine.js";
+export { TRUSTED_WEBLLM_ORIGINS, checkWebllmUrl, modelConfigHash, stableStringify } from "./config.js";
