@@ -48,6 +48,7 @@ function elementProps(options) {
 export const GENUI_EVENTS = Object.freeze({
   onSelect: ["genui:select", "select"],
   onAction: ["genui:action", "action"],
+  onNavigate: ["genui:navigate", "navigate"],
   onSpec: ["genui:spec", "spec"],
   onStatus: ["genui:status", "status"],
 });

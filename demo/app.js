@@ -2,7 +2,7 @@
 // ../src, so this page runs as-is on GitHub Pages or `python3 -m http.server`.
 import { registerGenUIElement } from "../src/components/index.js";
 import { createEngine } from "../src/webgpu/index.js";
-import { LAYOUTS, STYLE_CONTRACTS, compilePolicy, createRegistry } from "../src/core/index.js";
+import { LAYOUTS, STYLE_CONTRACTS, compilePolicy, createRegistry, resolveCrosslink } from "../src/core/index.js";
 import { BROKEN, SAMPLES, SOURCES } from "./samples.js";
 
 registerGenUIElement();
@@ -241,10 +241,134 @@ function group(label, kind, names) {
 }
 
 const fetched = new Map();
+const linkCache = new Map();
+let navStack = [];
+let navAbort = null;
 let dataSeq = 0;
+
+function renderBreadcrumbs(statusNodeOrText = "") {
+  const host = $("breadcrumbs");
+  const list = $("crumb-list");
+  const statusEl = $("nav-status");
+  list.replaceChildren();
+  statusEl.replaceChildren();
+  if (typeof statusNodeOrText === "string") {
+    statusEl.textContent = statusNodeOrText;
+  } else if (statusNodeOrText instanceof Node) {
+    statusEl.appendChild(statusNodeOrText);
+  }
+  const hasStatus = statusEl.textContent.length > 0 || statusEl.childElementCount > 0;
+  if (navStack.length <= 1 && !hasStatus) {
+    host.hidden = true;
+    return;
+  }
+  host.hidden = false;
+  $("nav-back").disabled = navStack.length <= 1;
+  navStack.forEach((entry, idx) => {
+    const li = document.createElement("li");
+    if (idx < navStack.length - 1) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "crumb-btn";
+      b.textContent = entry.label;
+      b.addEventListener("click", () => jumpTo(idx));
+      li.appendChild(b);
+    } else {
+      const span = document.createElement("span");
+      span.className = "crumb-current";
+      span.setAttribute("aria-current", "page");
+      span.textContent = entry.label;
+      li.appendChild(span);
+    }
+    list.appendChild(li);
+  });
+}
+
+function jumpTo(index) {
+  if (index < 0 || index >= navStack.length) return;
+  navAbort?.abort();
+  navAbort = null;
+  navStack = navStack.slice(0, index + 1);
+  const top = navStack[navStack.length - 1];
+  $("source").textContent = top.sourceText || "";
+  $("fixes").textContent = "";
+  view.data = top.data;
+  renderBreadcrumbs();
+}
+
+async function handleNavigate(detail) {
+  if (!detail) return;
+  const count = Array.isArray(detail.urls) && detail.urls.length ? detail.urls.length : 1;
+  log("genui:navigate", {
+    field: detail.field,
+    label: detail.label,
+    type: detail.type,
+    count,
+    ...(detail.rowLabel ? { from: detail.rowLabel } : {}),
+  });
+
+  navAbort?.abort();
+  const ctl = typeof AbortController === "function" ? new AbortController() : null;
+  navAbort = ctl;
+
+  const rowPart = detail.rowLabel ? String(detail.rowLabel).trim() : "";
+  const labelPart = detail.label ? String(detail.label).trim() : String(detail.field || "linked");
+  const targetLabel = rowPart && rowPart.toLowerCase() !== labelPart.toLowerCase()
+    ? `${rowPart} · ${labelPart}`
+    : labelPart;
+
+  const cap = 16;
+  renderBreadcrumbs(
+    count > 1
+      ? `Fetching ${Math.min(count, cap)} of ${count} ${labelPart}…`
+      : `Fetching ${targetLabel}…`,
+  );
+
+  try {
+    const res = await resolveCrosslink(detail, {
+      limit: cap,
+      concurrency: 6,
+      signal: ctl?.signal,
+      cache: linkCache,
+    });
+    if (ctl?.signal.aborted) return;
+    if (navAbort === ctl) navAbort = null;
+
+    if (res.kind === "external") {
+      const frag = document.createDocumentFragment();
+      frag.append("Webpage (not a JSON API): ");
+      const a = document.createElement("a");
+      a.href = res.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = `Open ${new URL(res.url).host} ↗`;
+      frag.append(a);
+      renderBreadcrumbs(frag);
+      return;
+    }
+
+    const crumbLabel = res.truncated ? `${targetLabel} (${res.fetched} of ${res.total})` : targetLabel;
+    const sourceText = res.urls.length === 1
+      ? res.urls[0]
+      : `${res.fetched} of ${res.total} linked records from ${new URL(res.urls[0]).host}`;
+    navStack.push({ label: crumbLabel, data: res.data, sourceText });
+    $("source").textContent = sourceText;
+    $("fixes").textContent = "";
+    view.data = res.data;
+    renderBreadcrumbs();
+  } catch (err) {
+    if (err?.name === "AbortError" || ctl?.signal.aborted) return;
+    if (navAbort === ctl) navAbort = null;
+    const msg = err && err.message ? err.message : String(err);
+    log("genui:error", { phase: "navigate", error: msg });
+    renderBreadcrumbs(`Could not follow link: ${msg}`);
+  }
+}
 
 async function loadData() {
   const seq = ++dataSeq;
+  navAbort?.abort();
+  navAbort = null;
   const value = $("dataset").value;
   const at = value.indexOf(":");
   const kind = value.slice(0, at);
@@ -255,11 +379,18 @@ async function loadData() {
   $("fixes").textContent = "";
 
   let input;
+  let sourceText = "";
   if (kind === "sample") input = SAMPLES[name];
   else if (kind === "broken") input = BROKEN[name];
   else if (kind === "paste") {
     input = $("paste").value.trim();
-    if (!input) { $("source").textContent = "Paste JSON, JSON lines or CSV, then press “Use pasted data”."; return; }
+    if (!input) {
+      navStack = [];
+      renderBreadcrumbs();
+      $("source").textContent = "Paste JSON, JSON lines or CSV, then press “Use pasted data”.";
+      return;
+    }
+    sourceText = "Pasted data";
   } else {
     const url = SOURCES[name];
     $("source").textContent = `Fetching ${new URL(url).host}…`;
@@ -274,10 +405,15 @@ async function loadData() {
       return;
     }
     if (seq !== dataSeq) return;
+    sourceText = url;
     $("source").textContent = url;
     input = fetched.get(url);
   }
-  if (seq === dataSeq) view.data = input;
+  if (seq === dataSeq) {
+    navStack = [{ label: kind === "paste" ? "Pasted data" : name, data: input, sourceText }];
+    renderBreadcrumbs();
+    view.data = input;
+  }
 }
 
 // ---- contract, layout, schema -------------------------------------------------------------------
@@ -487,6 +623,8 @@ function start() {
   // Selection is logged from the bubbling genui:select event; the callback
   // only opts the element into selectable rows.
   view.onSelect = () => {};
+  view.addEventListener("genui:navigate", (e) => { handleNavigate(e.detail); });
+  $("nav-back").addEventListener("click", () => { if (navStack.length > 1) jumpTo(navStack.length - 2); });
   applyLayoutOptions();
 
   $("dataset").addEventListener("change", loadData);

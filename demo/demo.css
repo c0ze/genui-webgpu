@@ -169,6 +169,45 @@ p { margin: 0; }
 .pill[data-state="cached"] { color: var(--accent); border-color: currentColor; }
 .pill[data-state="upgrading"], .pill[data-state="loading"] { color: var(--warn); border-color: currentColor; }
 .pill[data-state="error"] { color: var(--bad); border-color: currentColor; }
+.breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.crumb-back {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.crumb-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12.5px;
+}
+.crumb-list li { display: inline-flex; align-items: center; gap: 4px; }
+.crumb-list li + li::before { content: "›"; color: var(--muted); }
+.crumb-btn {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  padding: 2px 5px;
+  border-radius: 5px;
+  font-size: inherit;
+}
+.crumb-btn:hover { background: var(--accent-soft); }
+.crumb-current { font-weight: 600; color: var(--ink); padding: 2px 4px; }
+.crumb-status { margin-left: auto; }
 gen-ui {
   display: block;
   min-height: 320px;
@@ -195,6 +234,7 @@ gen-ui {
 .log strong { font-family: var(--mono); font-weight: 600; }
 .log li[data-type="genui:action"] strong { color: var(--bad); }
 .log li[data-type="genui:select"] strong { color: var(--accent); }
+.log li[data-type="genui:navigate"] strong { color: var(--warn); }
 .log li[data-type="genui:spec"] strong { color: var(--ok); }
 .log code { overflow-wrap: anywhere; color: var(--muted); }
 

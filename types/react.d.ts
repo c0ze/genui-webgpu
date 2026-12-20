@@ -4,7 +4,7 @@
 /// <reference lib="dom" />
 
 import type { ForwardRefExoticComponent, HTMLAttributes, RefAttributes, RefCallback } from "react";
-import type { ActionDetail, GenUISpec, Policy, Registry, RowAction, SchemaMode, StyleContract } from "./core.js";
+import type { ActionDetail, GenUISpec, NavigateDetail, Policy, Registry, RowAction, SchemaMode, StyleContract } from "./core.js";
 import type {
   GenUIElement,
   GenUIEngineLike,
@@ -41,6 +41,7 @@ export interface GenUIOptions {
   tagName?: string;
   onSelect?: (detail: GenUISelectDetail, event: Event) => void;
   onAction?: (detail: ActionDetail, event: Event) => void;
+  onNavigate?: (detail: NavigateDetail, event: Event) => void;
   onSpec?: (detail: GenUISpecEventDetail, event: Event) => void;
   onStatus?: (detail: GenUIStatusDetail, event: Event) => void;
 }
@@ -68,7 +69,7 @@ export const GENUI_PROPS: readonly (
   | "data" | "src" | "contract" | "customPrompt" | "hint" | "model" | "layout"
   | "schemaMode" | "actions" | "registry" | "engine" | "policy"
 )[];
-export const GENUI_EVENTS: Readonly<Record<"onSelect" | "onAction" | "onSpec" | "onStatus", readonly string[]>>;
+export const GENUI_EVENTS: Readonly<Record<"onSelect" | "onAction" | "onNavigate" | "onSpec" | "onStatus", readonly string[]>>;
 /** Lazily import the element and define `tagName` once. Resolves false outside a browser. */
 export function ensureGenUIElement(tagName?: string): Promise<boolean>;
 /** Wire properties and events to a <gen-ui> element you render yourself. */

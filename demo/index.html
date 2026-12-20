@@ -52,6 +52,7 @@
       <button id="use-paste" type="button" hidden>Use pasted data</button>
       <p id="source" class="fine"></p>
       <p id="fixes" class="fine"></p>
+      <p class="fine">Tip: public APIs (Star Wars, Rick &amp; Morty, Ghibli, Pokémon) have clickable crosslinks.</p>
     </fieldset>
 
     <fieldset>
@@ -107,6 +108,11 @@
       <span id="decided" class="pill">rules</span>
       <span id="timing" class="fine"></span>
     </div>
+    <nav id="breadcrumbs" class="breadcrumbs" aria-label="Crosslink navigation" hidden>
+      <button id="nav-back" type="button" class="crumb-back">← Back</button>
+      <ol id="crumb-list" class="crumb-list"></ol>
+      <span id="nav-status" class="fine crumb-status" role="status" aria-live="polite"></span>
+    </nav>
     <gen-ui id="view" contract="auto"></gen-ui>
 
     <details id="spec-panel" class="drawer">

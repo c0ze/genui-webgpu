@@ -115,23 +115,323 @@ const stripHtml = (s) => s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").repl
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
 const isUrl = (v) => typeof v === "string" && /^https?:\/\//.test(v);
 
+export const isImage = (v) => typeof v === "string" && (/^data:image\//.test(v) || /^https?:\/\/\S+\.(png|jpe?g|gif|webp|svg|avif)(\?\S*)?$/i.test(v));
+export const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v));
+
+// ---- hypermedia crosslinks (non-enumerable WeakMap, keeps row shape intact) -------
+
+const ROW_LINKS = new WeakMap();
+
+export function isLinkUrl(v) {
+  if (typeof v !== "string") return false;
+  const s = v.trim();
+  if (!/^https?:\/\//i.test(s) || isImage(s)) return false;
+  try {
+    const u = new URL(s);
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function prettyFieldName(key) {
+  return String(key || "")
+    .replace(/^(?:properties|_links)\./, "")
+    .replaceAll("_", " ")
+    .trim();
+}
+
+function nonEmptyString(v) {
+  return typeof v === "string" && v.trim() ? v.trim() : "";
+}
+
+function extractObjectLink(item) {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+  const direct = isLinkUrl(item.url) ? item.url.trim() : isLinkUrl(item.href) ? item.href.trim() : null;
+  if (direct) {
+    return { url: direct, label: nonEmptyString(item.name) || nonEmptyString(item.title) || nonEmptyString(item.label) || "" };
+  }
+  // One-level wrapped reference (e.g. PokeAPI { ability: { name, url } }, { type: { name, url } }).
+  for (const v of Object.values(item)) {
+    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+    const nested = isLinkUrl(v.url) ? v.url.trim() : isLinkUrl(v.href) ? v.href.trim() : null;
+    if (nested) {
+      return { url: nested, label: nonEmptyString(v.name) || nonEmptyString(v.title) || nonEmptyString(v.label) || "" };
+    }
+  }
+  return null;
+}
+
 export function flatten(row) {
   const out = {};
+  const links = {};
   const put = (k, v) => {
     if (Array.isArray(v)) {
       if (!v.length) out[k] = null;
-      else if (v.every(isUrl)) out[k] = v.length;                                     // links → a count
-      else if (v.every((x) => x === null || typeof x !== "object")) out[k] = v.join(", ");
-      else out[k] = v.length;
-    } else out[k] = v;
+      else if (v.every(isUrl)) {
+        out[k] = v.length;                                     // links → a count
+        if (v.every(isLinkUrl)) {
+          links[k] = { field: k, type: "list", urls: v.map((u) => u.trim()), label: prettyFieldName(k) };
+        }
+      } else if (v.every((x) => x === null || typeof x !== "object")) out[k] = v.join(", ");
+      else {
+        out[k] = v.length;
+        const items = v.map(extractObjectLink).filter(Boolean);
+        if (items.length) {
+          links[k] = { field: k, type: "list", urls: items.map((x) => x.url), items, label: prettyFieldName(k) };
+        }
+      }
+    } else {
+      out[k] = v;
+      if (isLinkUrl(v)) {
+        links[k] = { field: k, type: "single", url: v.trim(), label: prettyFieldName(k) };
+      }
+    }
   };
   for (const [k, v] of Object.entries(row || {})) {
+    if (k === "_links" && v && typeof v === "object" && !Array.isArray(v)) {
+      for (const [rel, target] of Object.entries(v)) {
+        if (rel === "self") continue;
+        if (target && typeof target === "object" && isLinkUrl(target.href)) {
+          const field = `_links.${rel}`;
+          links[field] = {
+            field,
+            type: "single",
+            url: target.href.trim(),
+            label: nonEmptyString(target.name) || nonEmptyString(target.title) || prettyFieldName(rel),
+            relation: prettyFieldName(rel),
+          };
+        }
+      }
+      continue;
+    }
     if (k.startsWith("_")) continue;                                                // _links, _meta
     if (v && typeof v === "object" && !Array.isArray(v)) {
       for (const [k2, v2] of Object.entries(v)) if (!(v2 && typeof v2 === "object" && !Array.isArray(v2))) put(`${k}.${k2}`, v2);
+      // Paired { name/title/label, url/href } reference (e.g. Rick & Morty origin/location, PokeAPI species),
+      // never a full entity envelope like swapi.tech's `properties`.
+      const nestedKeys = Object.keys(v);
+      const urlProp = k !== "properties" && nestedKeys.length <= 3
+        ? (isLinkUrl(v.url) ? "url" : isLinkUrl(v.href) ? "href" : null)
+        : null;
+      const labelProp = urlProp ? ["name", "title", "label"].find((p) => nonEmptyString(v[p])) : null;
+      if (urlProp && labelProp) {
+        const displayField = `${k}.${labelProp}`;
+        const urlField = `${k}.${urlProp}`;
+        const labelVal = v[labelProp].trim();
+        links[displayField] = {
+          field: displayField,
+          type: "single",
+          url: v[urlProp].trim(),
+          label: labelVal,
+          relation: prettyFieldName(k),
+        };
+        if (links[urlField]) {
+          links[urlField].label = labelVal;
+          links[urlField].pairedWith = displayField;
+        }
+      }
     } else put(k, v);
   }
+  const nonLinkKeys = Object.keys(out).filter((k) => out[k] !== null && out[k] !== undefined && out[k] !== "" && !isLinkUrl(out[k]));
+  for (const selfKey of ["url", "properties.url", "href"]) {
+    if (!links[selfKey] || links[selfKey].pairedWith) continue;
+    if (nonLinkKeys.length >= 4) {
+      links[selfKey].selfLink = true;
+    } else {
+      // Summary row like PokeAPI { name, url }: attach the drill-down link onto the label field too.
+      const labelField = ["name", "title", "label", "properties.name", "properties.title"].find((p) => nonEmptyString(out[p]));
+      if (labelField && !links[labelField]) {
+        links[labelField] = {
+          field: labelField,
+          type: "single",
+          url: links[selfKey].url,
+          label: out[labelField].trim(),
+          relation: "open",
+        };
+        links[selfKey].label = out[labelField].trim();
+        links[selfKey].pairedWith = labelField;
+      }
+    }
+  }
+  if (Object.keys(links).length) ROW_LINKS.set(out, links);
   return out;
+}
+
+export function rowLinks(row) {
+  if (!row || typeof row !== "object") return null;
+  if (ROW_LINKS.has(row)) return ROW_LINKS.get(row);
+  // Fallback for rows passed directly to renderSpec() without prepare().
+  const out = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (isLinkUrl(v)) {
+      out[k] = { field: k, type: "single", url: v.trim(), label: prettyFieldName(k) };
+    }
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+// ---- crosslink resolver (fetches one or many linked JSON resources) ---------------
+
+const COLLECTION_KEYS = ["results", "items", "data", "rows", "docs", "entries"];
+
+function isCollectionEnvelope(obj) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
+  for (const k of COLLECTION_KEYS) {
+    if (isRecordList(obj[k])) return true;
+  }
+  if (isRecordList(obj.result)) return true;
+  return false;
+}
+
+function unwrapSingleRecord(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return payload;
+  // swapi.tech envelope: { message: "ok", result: { properties: { ... }, uid, description } }
+  if (payload.result && typeof payload.result === "object" && !Array.isArray(payload.result)) {
+    const r = payload.result;
+    if (r.properties && typeof r.properties === "object" && !Array.isArray(r.properties)) {
+      const merged = { ...r.properties };
+      if (r.uid !== undefined && merged.uid === undefined) merged.uid = r.uid;
+      if (r.description !== undefined && merged.description === undefined) merged.description = r.description;
+      return merged;
+    }
+    return r;
+  }
+  // Generic single-object API envelope: { data: { ... } }
+  if (payload.data && typeof payload.data === "object" && !Array.isArray(payload.data) && Object.keys(payload).length <= 3) {
+    return payload.data;
+  }
+  return payload;
+}
+
+function extractTargetUrls(target) {
+  let raw = [];
+  if (typeof target === "string") raw = [target];
+  else if (Array.isArray(target)) raw = target;
+  else if (target && typeof target === "object") {
+    if (Array.isArray(target.urls) && target.urls.length) raw = target.urls;
+    else if (typeof target.url === "string") raw = [target.url];
+  }
+  const seen = new Set();
+  const out = [];
+  for (const u of raw) {
+    if (!isLinkUrl(u)) continue;
+    const clean = u.trim();
+    if (!seen.has(clean)) { seen.add(clean); out.push(clean); }
+  }
+  return out;
+}
+
+export async function resolveCrosslink(target, options = {}) {
+  const {
+    limit = 16,
+    concurrency = 6,
+    fetch: fetchImpl = globalThis.fetch,
+    signal,
+    cache,
+  } = options;
+  if (typeof fetchImpl !== "function") throw new Error("fetch is not available");
+  const urls = extractTargetUrls(target);
+  if (!urls.length) throw new Error("No valid http(s) URLs to follow");
+
+  async function fetchOne(url) {
+    if (cache && typeof cache.has === "function" && cache.has(url)) return cache.get(url);
+    const res = await fetchImpl(url, {
+      signal,
+      headers: { accept: "application/json, text/plain;q=0.9, */*;q=0.5" },
+    });
+    if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
+    const ct = (res.headers?.get?.("content-type") || "").toLowerCase();
+    const text = await res.text();
+    if (ct.includes("text/html") || /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(text)) {
+      const ext = { kind: "external", url, contentType: ct || "text/html" };
+      if (cache && typeof cache.set === "function") cache.set(url, ext);
+      return ext;
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      if (ct && !ct.includes("json")) {
+        const ext = { kind: "external", url, contentType: ct };
+        if (cache && typeof cache.set === "function") cache.set(url, ext);
+        return ext;
+      }
+      throw new Error(`Response from ${new URL(url).host} was not JSON`);
+    }
+    const entry = { kind: "json", value: parsed };
+    if (cache && typeof cache.set === "function") cache.set(url, entry);
+    return entry;
+  }
+
+  if (urls.length === 1) {
+    const one = await fetchOne(urls[0]);
+    if (one.kind === "external") {
+      return { kind: "external", url: urls[0], contentType: one.contentType, urls, fetched: 0, total: 1, truncated: false, errors: [] };
+    }
+    const val = one.value;
+    let data;
+    if (Array.isArray(val) || isCollectionEnvelope(val)) data = val;
+    else data = [unwrapSingleRecord(val)];
+    return { kind: "data", data, urls, fetched: 1, total: 1, truncated: false, errors: [] };
+  }
+
+  const cap = Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 16);
+  const batch = urls.slice(0, cap);
+  const workers = Math.max(1, Math.min(batch.length, Number.isFinite(concurrency) ? Math.floor(concurrency) : 6));
+  const slots = new Array(batch.length);
+  const errors = [];
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < batch.length) {
+      if (signal?.aborted) {
+        const err = new Error("Aborted");
+        err.name = "AbortError";
+        throw err;
+      }
+      const idx = cursor++;
+      const url = batch[idx];
+      try {
+        slots[idx] = await fetchOne(url);
+      } catch (err) {
+        if (err?.name === "AbortError" || signal?.aborted) throw err;
+        errors.push({ url, error: err?.message || String(err) });
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: workers }, worker));
+
+  const records = [];
+  let external = null;
+  for (const item of slots) {
+    if (!item) continue;
+    if (item.kind === "external") { if (!external) external = item; continue; }
+    const val = item.value;
+    if (Array.isArray(val)) {
+      for (const el of val) if (el && typeof el === "object" && !Array.isArray(el)) records.push(el);
+    } else if (val && typeof val === "object") {
+      records.push(unwrapSingleRecord(val));
+    }
+  }
+
+  if (!records.length) {
+    if (external) {
+      return { kind: "external", url: external.url, contentType: external.contentType, urls: batch, fetched: 0, total: urls.length, truncated: urls.length > batch.length, errors };
+    }
+    throw new Error(errors[0]?.error || "Could not load linked records");
+  }
+
+  return {
+    kind: "data",
+    data: records,
+    urls: batch,
+    fetched: records.length,
+    total: urls.length,
+    truncated: urls.length > batch.length,
+    errors,
+  };
 }
 
 export function normalize(rows, fixes) {
@@ -166,9 +466,6 @@ export function normalize(rows, fixes) {
 }
 
 // ---- rows → what the model reads ------------------------------------------------
-
-export const isImage = (v) => typeof v === "string" && (/^data:image\//.test(v) || /^https?:\/\/\S+\.(png|jpe?g|gif|webp|svg|avif)(\?\S*)?$/i.test(v));
-export const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v));
 
 export function describe(rows) {
   const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))];

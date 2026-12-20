@@ -29,6 +29,8 @@ import {
   layoutSchema,
   prepare,
   prompt,
+  resolveCrosslink,
+  rowLinks,
   sanitizeToken,
   schemaSignature,
   tidy,
@@ -126,6 +128,152 @@ suite("prepare", () => {
 
   test("rejects text that is no data", () => {
     assert.throws(() => prepare("just a sentence"), /not JSON/);
+  });
+});
+
+suite("hypermedia crosslinks", () => {
+  test("extracts URL arrays, paired {name, url}, wrapped arrays and HAL _links without changing row shape", () => {
+    const swFilm = {
+      uid: "1",
+      description: "A Star Wars Film",
+      properties: {
+        title: "A New Hope",
+        director: "George Lucas",
+        episode_id: 4,
+        release_date: "1977-05-25",
+        characters: [
+          "https://www.swapi.tech/api/people/1",
+          "https://www.swapi.tech/api/people/2",
+        ],
+        url: "https://www.swapi.tech/api/films/1",
+      },
+    };
+    const { rows: swRows } = prep({ result: [swFilm] });
+    assert.equal(swRows[0]["properties.characters"], 2);
+    const swLinks = rowLinks(swRows[0]);
+    assert.equal(swLinks["properties.characters"].type, "list");
+    assert.deepEqual(swLinks["properties.characters"].urls, swFilm.properties.characters);
+    assert.equal(swLinks["properties.characters"].label, "characters");
+    assert.equal(swLinks["properties.url"].selfLink, true);
+
+    const rm = {
+      id: 1,
+      name: "Rick Sanchez",
+      status: "Alive",
+      species: "Human",
+      image: "https://rickandmortyapi.com/api/character/avatar/1.jpeg",
+      origin: { name: "Earth (C-137)", url: "https://rickandmortyapi.com/api/location/1" },
+      episode: ["https://rickandmortyapi.com/api/episode/1"],
+      _links: {
+        self: { href: "https://rickandmortyapi.com/api/character/1" },
+        next: { href: "https://rickandmortyapi.com/api/character/2", name: "Morty Smith" },
+      },
+    };
+    const { rows: rmRows } = prep([rm]);
+    assert.equal("_links" in rmRows[0], false);
+    const rmLinks = rowLinks(rmRows[0]);
+    assert.equal(rmLinks.image, undefined);
+    assert.equal(rmLinks["origin.name"].url, "https://rickandmortyapi.com/api/location/1");
+    assert.equal(rmLinks["origin.name"].label, "Earth (C-137)");
+    assert.equal(rmLinks["origin.url"].pairedWith, "origin.name");
+    assert.equal(rmLinks.episode.type, "list");
+    assert.equal(rmLinks["_links.next"].label, "Morty Smith");
+    assert.equal(rmLinks["_links.self"], undefined);
+
+    // PokeAPI summary row ({ name, url }) links the name field directly.
+    const { rows: pkList } = prep({ results: [{ name: "bulbasaur", url: "https://pokeapi.co/api/v2/pokemon/1/" }] });
+    const pkLinks = rowLinks(pkList[0]);
+    assert.equal(pkLinks.name.url, "https://pokeapi.co/api/v2/pokemon/1/");
+    assert.equal(pkLinks.url.pairedWith, "name");
+
+    // PokeAPI detail row: wrapped object arrays like abilities[].ability.{name,url}.
+    const { rows: pkDetail } = prep([{
+      id: 1,
+      name: "bulbasaur",
+      abilities: [
+        { ability: { name: "overgrow", url: "https://pokeapi.co/api/v2/ability/65/" }, is_hidden: false },
+        { ability: { name: "chlorophyll", url: "https://pokeapi.co/api/v2/ability/34/" }, is_hidden: true },
+      ],
+    }]);
+    assert.equal(pkDetail[0].abilities, 2);
+    const abLinks = rowLinks(pkDetail[0]).abilities;
+    assert.equal(abLinks.type, "list");
+    assert.equal(abLinks.urls.length, 2);
+    assert.equal(abLinks.items[0].label, "overgrow");
+
+    // Unsafe URLs are never treated as links, and raw un-prepared objects still work.
+    assert.equal(core.isLinkUrl("javascript:alert(1)"), false);
+    assert.equal(core.isLinkUrl("data:text/html,<h1>x</h1>"), false);
+    assert.equal(core.isLinkUrl("https://example.com/a.png"), false);
+    assert.equal(core.isLinkUrl("https://example.com/api/1"), true);
+    assert.equal(rowLinks({ bad: "javascript:alert(1)" }), null);
+    assert.equal(rowLinks({ homeworld: "https://swapi.dev/api/planets/1/" }).homeworld.url, "https://swapi.dev/api/planets/1/");
+  });
+
+  test("resolveCrosslink unwraps swapi.tech envelopes, respects limit/cache, and flags HTML pages", async () => {
+    const calls = [];
+    const fakeFetch = async (url) => {
+      calls.push(url);
+      if (url.endsWith("/html")) {
+        return { ok: true, status: 200, headers: new Headers({ "content-type": "text/html; charset=utf-8" }), text: async () => "<!doctype html><html><body>Hi</body></html>" };
+      }
+      if (url.includes("/fail")) {
+        return { ok: false, status: 500, headers: new Headers({ "content-type": "application/json" }), text: async () => "{}" };
+      }
+      if (url.includes("/people/")) {
+        const id = url.split("/").pop();
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "application/json" }),
+          text: async () => JSON.stringify({ message: "ok", result: { uid: id, description: "A person", properties: { name: `Person ${id}`, height: "172" } } }),
+        };
+      }
+      if (url.includes("/pokemon/1")) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "application/json" }),
+          text: async () => JSON.stringify({ id: 1, name: "bulbasaur", moves: [{ move: { name: "tackle", url: "https://pokeapi.co/api/v2/move/33/" } }] }),
+        };
+      }
+      return { ok: true, status: 200, headers: new Headers({ "content-type": "application/json" }), text: async () => JSON.stringify([{ name: "Laputa" }]) };
+    };
+
+    const cache = new Map();
+    const multi = await resolveCrosslink(
+      { urls: ["https://www.swapi.tech/api/people/1", "https://www.swapi.tech/api/people/fail", "https://www.swapi.tech/api/people/2", "https://www.swapi.tech/api/people/3"] },
+      { limit: 3, concurrency: 2, fetch: fakeFetch, cache },
+    );
+    assert.equal(multi.kind, "data");
+    assert.equal(multi.fetched, 2);
+    assert.equal(multi.total, 4);
+    assert.equal(multi.truncated, true);
+    assert.equal(multi.errors.length, 1);
+    assert.deepEqual(multi.data.map((r) => r.name), ["Person 1", "Person 2"]);
+    assert.equal(multi.data[0].uid, "1");
+
+    // Cache hit avoids refetching people/1.
+    const before = calls.length;
+    const cached = await resolveCrosslink("https://www.swapi.tech/api/people/1", { fetch: fakeFetch, cache });
+    assert.equal(calls.length, before);
+    assert.equal(cached.kind, "data");
+    assert.equal(cached.data[0].name, "Person 1");
+
+    // Single entity with nested record arrays stays 1 row when prepared.
+    const poke = await resolveCrosslink("https://pokeapi.co/api/v2/pokemon/1", { fetch: fakeFetch });
+    assert.equal(poke.kind, "data");
+    const { rows: pokeRows } = prepare(poke.data);
+    assert.equal(pokeRows.length, 1);
+    assert.equal(pokeRows[0].name, "bulbasaur");
+
+    // HTML webpage returns kind: "external" without crashing.
+    const ext = await resolveCrosslink("https://example.com/html", { fetch: fakeFetch });
+    assert.equal(ext.kind, "external");
+    assert.equal(ext.url, "https://example.com/html");
+
+    // Unsafe URLs are rejected.
+    await assert.rejects(() => resolveCrosslink("javascript:alert(1)", { fetch: fakeFetch }), /No valid http/);
   });
 });
 
@@ -890,10 +1038,17 @@ const spec = ui.heuristic(desc, rows);
 try { core.layoutSchema(desc, core.defineContract({ id: "x", locks: { allowedLayouts: ["gallery"] } })); }
 catch (e) { if (e instanceof ContractError) { const f: string[] | undefined = e.forbiddenLayouts; void f; } }
 const host = document.createElement("div");
-const handle: RenderHandle = renderSpec(spec, rows, host, { policy: ui.contract, onSelect: (row, i) => { void row; void i; } });
+const handle: RenderHandle = renderSpec(spec, rows, host, {
+  policy: ui.contract,
+  onSelect: (row, i) => { void row; void i; },
+  onNavigate: (d) => { const u: string = d.url; void u; },
+});
 handle.setStatus({ text: "x", state: "model" });
 const legacy: RenderHandle = rs(spec, rows, host, ui.contract as Policy);
 const opts: RenderOptions = { actions: [{ id: "open", label: "Open", onClick: (r, i) => void [r, i] }] };
+const links = core.rowLinks(rows[0]);
+const resolved = core.resolveCrosslink("https://example.com/api/1");
+void [links, resolved];
 async function engine() {
   const e = new GenUIEngine({ cache: new SpecCache({ memoryOnly: true }) });
   const ok: boolean = await e.hasWebGPU();
@@ -909,9 +1064,11 @@ const g = document.createElement("gen-ui");
 const g2: GenUIElement = g;
 g.policy = ui.contract; g.engine = createEngine(); g.data = [{ a: 1 }];
 g.addEventListener("genui:select", (ev) => { const i: number = ev.detail.index; void i; });
+g.addEventListener("genui:navigate", (ev) => { const u: string[] = ev.detail.urls; void u; });
 g.addEventListener("genui:error", (ev) => { const p: string = ev.detail.phase; void p; });
 const props: GenUIProps = { data: [], contract: core.defineContract({ id: "acme" }), className: "x",
-  onSelect: (d) => { const row: Record<string, unknown> = d.row; const i: number = d.index; void [row, i]; } };
+  onSelect: (d) => { const row: Record<string, unknown> = d.row; const i: number = d.index; void [row, i]; },
+  onNavigate: (d) => { const f: string = d.field; void f; } };
 const el = createElement(GenUI, props);
 const el2 = createElement(GenUIDefault, { hint: "x" });
 function Hook() { const { ref, element, spec: sp } = useGenUI({ data: [] }); void [ref, element, sp]; return null; }

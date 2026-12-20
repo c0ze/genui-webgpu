@@ -28,12 +28,83 @@ export interface Prepared {
   fixes: string[];
 }
 
+export interface CrosslinkItem {
+  url: string;
+  label: string;
+}
+
+export interface Crosslink {
+  field: string;
+  type: "single" | "list";
+  label: string;
+  url?: string;
+  urls?: string[];
+  items?: CrosslinkItem[];
+  relation?: string;
+  pairedWith?: string;
+  selfLink?: boolean;
+}
+
+/** Detail emitted when a user clicks a hypermedia crosslink (onNavigate / genui:navigate). */
+export interface NavigateDetail {
+  field: string;
+  label: string;
+  type: "single" | "list";
+  url: string;
+  urls: string[];
+  items?: CrosslinkItem[];
+  relation?: string;
+  row: Row;
+  rowLabel: string;
+  index: number;
+}
+
+export interface ResolveCrosslinkOptions {
+  /** Max URLs fetched for a list crosslink (default 16). */
+  limit?: number;
+  /** Max parallel fetches for a list crosslink (default 6). */
+  concurrency?: number;
+  fetch?: typeof globalThis.fetch;
+  signal?: AbortSignal;
+  /** Optional Map-like cache keyed by URL. */
+  cache?: { has(k: string): boolean; get(k: string): unknown; set(k: string, v: unknown): unknown };
+}
+
+export type CrosslinkResult =
+  | {
+      kind: "data";
+      data: unknown;
+      urls: string[];
+      fetched: number;
+      total: number;
+      truncated: boolean;
+      errors: Array<{ url: string; error: string }>;
+    }
+  | {
+      kind: "external";
+      url: string;
+      contentType: string;
+      urls: string[];
+      fetched: number;
+      total: number;
+      truncated: boolean;
+      errors: Array<{ url: string; error: string }>;
+    };
+
 export function parseLoose(text: string, fixes: string[]): unknown;
 export function findRows(data: unknown, fixes: string[]): Row[];
 export function flatten(row: Row): Row;
 export function normalize(rows: Row[], fixes: string[]): Row[];
 export function isImage(v: unknown): boolean;
 export function isDate(v: unknown): boolean;
+export function isLinkUrl(v: unknown): boolean;
+/** Non-enumerable hypermedia crosslinks captured for a row during flatten()/prepare(). */
+export function rowLinks(row: Row | null | undefined): Record<string, Crosslink> | null;
+/** Fetch one or many linked JSON API resources (unwrapping common API envelopes). */
+export function resolveCrosslink(
+  target: string | string[] | { url?: string; urls?: string[] },
+  options?: ResolveCrosslinkOptions,
+): Promise<CrosslinkResult>;
 export function describe(rows: Row[]): FieldDesc[];
 export function forModel(desc: FieldDesc[], rows: number, max?: number): FieldDesc[];
 export function prepare(input: string | unknown): Prepared;
@@ -185,6 +256,8 @@ export interface ComponentContext {
   fmt(value: unknown): string;
   /** An <img> for a safe image URL (http(s) image or data:image), else null. */
   img(src: unknown, alt?: unknown, cls?: string): HTMLImageElement | null;
+  rowLinks(row: Row | null | undefined): Record<string, Crosslink> | null;
+  onNavigate: ((detail: NavigateDetail) => void) | null;
   actionBar(row: Row): HTMLElement | null;
   /** Make a node select its row on click / Enter / Space. */
   selectable<T extends HTMLElement>(node: T, row: Row): T;

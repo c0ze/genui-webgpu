@@ -88,7 +88,8 @@ test("styles.css stays inside the render root", () => {
     assert.match(noComments, new RegExp(`\\[data-${axis}=`), `axis ${axis}`);
   }
   for (const cls of [".mini-actions", ".mini-action-btn", '[data-variant="primary"]', '[data-variant="danger"]',
-    ".mini-selectable:hover", ".mini-panel.is-selected", ".mini-status-pill", ".mini-empty", ".mini-error"]) {
+    ".mini-selectable:hover", ".mini-panel.is-selected", ".mini-status-pill", ".mini-empty", ".mini-error",
+    ".mini-xref", ".mini-xref-strip", ".mini-xref-title"]) {
     assert.ok(noComments.includes(cls), `styles for ${cls}`);
   }
 });
@@ -940,6 +941,128 @@ try {
     const titles = [...noneBox.querySelectorAll(".mini-panel-title")].map((n) => n.textContent);
     check("[recheck] primary field literally named 'none' renders its real value", titles[0] === "Alpha Value" && titles[1] === "Beta Value", JSON.stringify(titles));
     noneBox.remove();
+  }
+
+  // ---- Hypermedia crosslinks (cards, data_grid, split_panel, <gen-ui>, React, XSS) ----
+  {
+    const filmsRaw = {
+      result: [
+        {
+          uid: "1",
+          properties: {
+            title: "A New Hope",
+            director: "George Lucas",
+            episode_id: 4,
+            release_date: "1977-05-25",
+            characters: [
+              "https://www.swapi.tech/api/people/1",
+              "https://www.swapi.tech/api/people/2",
+            ],
+            planets: ["https://www.swapi.tech/api/planets/1"],
+            url: "https://www.swapi.tech/api/films/1",
+          },
+        },
+      ],
+    };
+    const { rows: filmRows } = core.prepare(filmsRaw);
+    const navEvents = [];
+    const selEvents = [];
+    const g = document.createElement("gen-ui");
+    g.setAttribute("layout", "cards");
+    g.addEventListener("genui:navigate", (e) => navEvents.push(e.detail));
+    g.addEventListener("genui:select", (e) => selEvents.push(e.detail));
+    g.data = filmsRaw;
+    stage.appendChild(g);
+    await until(() => g.shadowRoot?.querySelector(".mini-xref"));
+    const charBtn = g.shadowRoot.querySelector('.mini-xref[data-xref-field="properties.characters"]');
+    check("[xref] Star Wars film card renders characters crosslink button", !!charBtn && /2 characters/.test(charBtn.textContent), charBtn?.textContent);
+    check("[xref] self url is not spammed into card xref strip", !g.shadowRoot.querySelector('.mini-xref-strip [data-xref-field="properties.url"]'));
+    charBtn.click();
+    check("[xref] clicking crosslink fires genui:navigate with urls and does not select row", navEvents.length === 1 && navEvents[0].type === "list" && navEvents[0].urls.length === 2 && navEvents[0].rowLabel === "A New Hope" && selEvents.length === 0, JSON.stringify({ nav: navEvents.length, sel: selEvents.length }));
+    g.remove();
+
+    // Paired { name, url } + XSS payload in label + data_grid cell click.
+    const rmNav = [];
+    const rmSel = [];
+    const rmBox = document.createElement("div");
+    stage.appendChild(rmBox);
+    const { rows: rmRows } = core.prepare([
+      {
+        id: 1,
+        name: "Rick Sanchez",
+        status: "Alive",
+        origin: { name: 'Earth <img src=x onerror="window.__xss=1">', url: "https://rickandmortyapi.com/api/location/1" },
+      },
+    ]);
+    renderSpec({
+      layout: "data_grid",
+      design: core.DEFAULT_DESIGN,
+      summary_strip: false,
+      filter_bar: false,
+      title: "Characters",
+      primary: "name",
+      secondary: "status",
+      badge: "status",
+      image: "none",
+      date: "none",
+      metric_field: "none",
+      columns: ["name", "origin.name"],
+      sort_by: "none",
+      sort_desc: false,
+      group_by: "none",
+      reason: "test",
+    }, rmRows, rmBox, {
+      onSelect: (r) => rmSel.push(r),
+      onNavigate: (d) => rmNav.push(d),
+    });
+    const origBtn = rmBox.querySelector('.mini-xref[data-xref-field="origin.name"]');
+    check("[xref] data_grid renders paired {name, url} as clickable cell button without HTML parsing", !!origBtn && !origBtn.querySelector("img"), origBtn?.textContent);
+    origBtn.click();
+    check("[xref] clicking paired cell link fires onNavigate without selecting row", rmNav.length === 1 && rmNav[0].url === "https://rickandmortyapi.com/api/location/1" && rmSel.length === 0, JSON.stringify({ nav: rmNav.length, sel: rmSel.length }));
+    rmBox.remove();
+
+    // PokeAPI summary row makes primary title clickable.
+    const pkNav = [];
+    const pkBox = document.createElement("div");
+    stage.appendChild(pkBox);
+    const { rows: pkRows } = core.prepare({ results: [{ name: "bulbasaur", url: "https://pokeapi.co/api/v2/pokemon/1/" }] });
+    renderSpec({
+      layout: "cards",
+      design: core.DEFAULT_DESIGN,
+      summary_strip: false,
+      filter_bar: false,
+      title: "Pokemon",
+      primary: "name",
+      secondary: "none",
+      badge: "none",
+      image: "none",
+      date: "none",
+      metric_field: "none",
+      columns: ["name"],
+      sort_by: "none",
+      sort_desc: false,
+      group_by: "none",
+      reason: "test",
+    }, pkRows, pkBox, { onNavigate: (d) => pkNav.push(d) });
+    const titleBtn = pkBox.querySelector(".mini-xref-title");
+    check("[xref] summary row {name, url} makes card title clickable", !!titleBtn && /bulbasaur/.test(titleBtn.textContent), titleBtn?.textContent);
+    titleBtn.click();
+    check("[xref] clicking summary title fires onNavigate to detail url", pkNav.length === 1 && pkNav[0].url === "https://pokeapi.co/api/v2/pokemon/1/");
+    pkBox.remove();
+
+    // React useGenUI receives onNavigate.
+    const R = await import("/src/react/index.js");
+    const FR = await import("react");
+    const reactNav = [];
+    const rg = document.createElement("gen-ui");
+    stage.appendChild(rg);
+    const inst = FR.mount((p) => R.useGenUI(p), { data: filmsRaw, layout: "cards", onNavigate: (d) => reactNav.push(d) });
+    inst.result.ref(rg);
+    await until(() => rg.shadowRoot?.querySelector('.mini-xref[data-xref-field="properties.characters"]'));
+    rg.shadowRoot.querySelector('.mini-xref[data-xref-field="properties.characters"]').click();
+    check("[xref] React useGenUI delivers genui:navigate to onNavigate prop", reactNav.length === 1 && reactNav[0].urls.length === 2, JSON.stringify(reactNav.length));
+    rg.remove();
+    void filmRows;
   }
 
   await sleep(50);

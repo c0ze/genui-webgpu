@@ -4,7 +4,7 @@
 // through textContent (the `el()` helper) or a DOM property; no HTML string is
 // ever parsed. Image sources must pass isImage() (http(s) image URLs or
 // data:image). Custom components from a registry receive the same helpers.
-import { AESTHETICS, DEFAULT_DESIGN, LAYOUTS, NONE, isImage, sanitizeToken } from "../core/index.js";
+import { AESTHETICS, DEFAULT_DESIGN, LAYOUTS, NONE, isImage, rowLinks, sanitizeToken } from "../core/index.js";
 
 // The same bindings core exports, so a barrel re-exporting both never sees two NONEs.
 export { NONE, LAYOUTS, AESTHETICS as STYLES };
@@ -106,25 +106,132 @@ function meterBar(label, value, extent) {
   return wrap;
 }
 
-function metaGrid(spec, row, exclude = []) {
+function urlSlug(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    const parts = u.pathname.split("/").filter(Boolean);
+    if (parts.length >= 2) return parts.slice(-2).join("/");
+    if (parts.length === 1) return parts[0];
+    return u.host;
+  } catch {
+    return String(rawUrl || "");
+  }
+}
+
+function xrefButton(link, row, c, opts = {}) {
+  const { text, compact = false, cls = "mini-xref" } = opts;
+  let label = text;
+  if (label == null) {
+    if (link.type === "list") {
+      label = `${link.urls.length} ${link.label || "linked"}`;
+    } else if (link.relation && link.label && !/^https?:\/\//i.test(link.label)) {
+      label = compact && link.relation !== "open" ? `${link.relation}: ${link.label}` : link.label;
+    } else {
+      label = compact ? (link.label || urlSlug(link.url)) : urlSlug(link.url);
+    }
+  }
+  const b = button(cls);
+  b.dataset.xrefField = String(link.field);
+  b.dataset.xrefType = String(link.type);
+  b.title = link.type === "list"
+    ? `Open ${link.urls.length} linked ${link.label || "records"}`
+    : `Open ${link.url}`;
+  b.appendChild(el("span", "mini-xref-label", label));
+  const arrow = el("span", "mini-xref-arrow", link.type === "list" ? "→" : "↗");
+  arrow.setAttribute("aria-hidden", "true");
+  b.appendChild(arrow);
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const idx = c.indexOf(row);
+    const rowLabel = String(fmt(primaryVal(row, c.spec.primary)) || "").trim();
+    c.onNavigate?.({
+      field: link.field,
+      label: link.label || link.field,
+      type: link.type,
+      url: link.type === "single" ? link.url : link.urls[0],
+      urls: link.type === "list" ? link.urls.slice() : [link.url],
+      ...(link.items ? { items: link.items.slice() } : {}),
+      ...(link.relation ? { relation: link.relation } : {}),
+      row,
+      rowLabel,
+      index: idx,
+    });
+  });
+  b.addEventListener("keydown", (e) => e.stopPropagation());
+  return b;
+}
+
+function xrefStrip(row, c, shownFields = []) {
+  if (!c?.onNavigate) return null;
+  const links = rowLinks(row);
+  if (!links) return null;
+  const skip = shownFields instanceof Set ? shownFields : new Set(shownFields);
+  const entries = Object.values(links).filter((link) => !skip.has(link.field) && !link.selfLink && !link.pairedWith);
+  if (!entries.length) return null;
+  const strip = el("div", "mini-xref-strip");
+  strip.setAttribute("role", "group");
+  strip.setAttribute("aria-label", "Linked records");
+  for (const link of entries.slice(0, 6)) {
+    strip.appendChild(xrefButton(link, row, c, { compact: true }));
+  }
+  return strip;
+}
+
+function metaGrid(spec, row, c, exclude = [], shown = null) {
   const skip = new Set([spec.primary, spec.secondary, spec.badge, spec.image, spec.date, spec.metric_field, ...exclude]);
   const cols = (spec.columns || []).filter((k) => !skip.has(k) && row[k] !== null && row[k] !== undefined && row[k] !== "");
   if (!cols.length) return null;
+  const links = c?.onNavigate ? rowLinks(row) : null;
   const dl = el("dl", "mini-meta");
   for (const k of cols) {
     dl.appendChild(el("dt", "mini-eyebrow", k));
-    dl.appendChild(el("dd", typeof row[k] === "number" ? "mini-num" : null, fmt(row[k])));
+    const dd = el("dd", typeof row[k] === "number" ? "mini-num" : null);
+    const link = links?.[k];
+    if (link) {
+      const text = link.type === "list"
+        ? `${link.urls.length} ${link.label || k}`
+        : link.relation ? link.label : urlSlug(link.url);
+      dd.appendChild(xrefButton(link, row, c, { text }));
+    } else {
+      dd.textContent = fmt(row[k]);
+    }
+    dl.appendChild(dd);
+    shown?.add(k);
   }
   return dl;
 }
 
-function inspectorList(row, skipKeys = []) {
+function inspectorList(row, c, skipKeys = []) {
   const skip = new Set(skipKeys);
+  const links = c?.onNavigate ? rowLinks(row) : null;
   const dl = el("dl", "mini-meta mini-meta-inspector");
+  const seen = new Set();
   for (const [k, v] of Object.entries(row)) {
     if (v === null || v === undefined || v === "" || skip.has(k)) continue;
+    seen.add(k);
     dl.appendChild(el("dt", "mini-eyebrow", k));
-    dl.appendChild(el("dd", typeof v === "number" ? "mini-num" : null, fmt(v)));
+    const dd = el("dd", typeof v === "number" ? "mini-num" : null);
+    const link = links?.[k];
+    if (link) {
+      const text = link.type === "list"
+        ? `${link.urls.length} ${link.label || k}`
+        : link.relation ? link.label : urlSlug(link.url);
+      dd.appendChild(xrefButton(link, row, c, { text }));
+    } else {
+      dd.textContent = fmt(v);
+    }
+    dl.appendChild(dd);
+  }
+  // Include non-enumerable HAL _links entries (e.g. TVmaze previousepisode).
+  if (links) {
+    for (const [k, link] of Object.entries(links)) {
+      if (seen.has(k) || skip.has(k) || link.selfLink || link.pairedWith) continue;
+      dl.appendChild(el("dt", "mini-eyebrow", link.relation || k));
+      const dd = el("dd");
+      dd.appendChild(xrefButton(link, row, c, { text: link.label || urlSlug(link.url) }));
+      dl.appendChild(dd);
+    }
   }
   return dl.childElementCount ? dl : null;
 }
@@ -151,6 +258,7 @@ function makeContext(spec, rows, into, opts) {
     actions,
     onSelect: typeof opts.onSelect === "function" ? opts.onSelect : null,
     onAction: typeof opts.onAction === "function" ? opts.onAction : null,
+    onNavigate: typeof opts.onNavigate === "function" ? opts.onNavigate : null,
     selected: opts.selected && index.has(opts.selected) ? opts.selected : null,
     indexOf: (row) => (index.has(row) ? index.get(row) : -1),
   };
@@ -243,7 +351,16 @@ function panelCard(spec, row, extent, c, opts = {}) {
   if (dt !== undefined && dt !== null && !opts.hideDate) {
     titleWrap.appendChild(el("span", "mini-eyebrow mini-date-tag", fmt(dt)));
   }
-  titleWrap.appendChild(el("strong", "mini-panel-title", fmt(primaryVal(row, spec.primary)) || "Untitled"));
+  const shown = new Set();
+  const links = c.onNavigate ? rowLinks(row) : null;
+  const primaryLink = links?.[spec.primary];
+  const titleText = fmt(primaryVal(row, spec.primary)) || "Untitled";
+  if (primaryLink) {
+    titleWrap.appendChild(xrefButton(primaryLink, row, c, { text: titleText, cls: "mini-panel-title mini-xref-title" }));
+    shown.add(spec.primary);
+  } else {
+    titleWrap.appendChild(el("strong", "mini-panel-title", titleText));
+  }
   head.appendChild(titleWrap);
   const badge = val(row, spec.badge);
   if (badge !== undefined && badge !== null) head.appendChild(el("span", "mini-badge", fmt(badge)));
@@ -256,8 +373,10 @@ function panelCard(spec, row, extent, c, opts = {}) {
   }
   const meter = meterBar(spec.metric_field, val(row, spec.metric_field), extent);
   if (meter) body.appendChild(meter);
-  const meta = metaGrid(spec, row);
+  const meta = metaGrid(spec, row, c, [], shown);
   if (meta) body.appendChild(meta);
+  const xrefs = xrefStrip(row, c, shown);
+  if (xrefs) body.appendChild(xrefs);
   if (body.childElementCount) box.appendChild(body);
 
   const actions = actionBar(row, c);
@@ -422,8 +541,11 @@ function renderAccordion(spec, rows, extent, c) {
     if (second != null && spec.secondary !== spec.primary) body.appendChild(el("p", "mini-copy", fmt(second)));
     const meter = meterBar(spec.metric_field, mv, extent);
     if (meter) body.appendChild(meter);
-    const meta = metaGrid(spec, row);
+    const shown = new Set();
+    const meta = metaGrid(spec, row, c, [], shown);
     if (meta) body.appendChild(meta);
+    const xrefs = xrefStrip(row, c, shown);
+    if (xrefs) body.appendChild(xrefs);
     const actions = actionBar(row, c);
     if (actions) body.appendChild(actions);
     item.appendChild(body);
@@ -539,7 +661,14 @@ function renderSplitPanel(spec, rows, extent, c) {
     if (im) detail.appendChild(im);
 
     const head = el("div", "mini-inspector-head");
-    head.appendChild(el("h3", "mini-inspector-title", fmt(primaryVal(row, spec.primary)) || "Untitled"));
+    const links = c.onNavigate ? rowLinks(row) : null;
+    const primaryLink = links?.[spec.primary];
+    const titleText = fmt(primaryVal(row, spec.primary)) || "Untitled";
+    if (primaryLink) {
+      head.appendChild(xrefButton(primaryLink, row, c, { text: titleText, cls: "mini-inspector-title mini-xref-title" }));
+    } else {
+      head.appendChild(el("h3", "mini-inspector-title", titleText));
+    }
     const badge = val(row, spec.badge);
     if (badge != null) head.appendChild(el("span", "mini-badge", fmt(badge)));
     detail.appendChild(head);
@@ -555,7 +684,7 @@ function renderSplitPanel(spec, rows, extent, c) {
     const meter = meterBar(spec.metric_field, val(row, spec.metric_field), extent);
     if (meter) detail.appendChild(meter);
 
-    const dl = inspectorList(row, [spec.primary, spec.secondary, spec.image]);
+    const dl = inspectorList(row, c, [spec.primary, spec.secondary, spec.image]);
     if (dl) detail.appendChild(dl);
 
     const actions = actionBar(row, c);
@@ -640,6 +769,14 @@ function renderDataGrid(spec, rows, extent, c) {
   let sortKey = spec.sort_by && spec.sort_by !== NONE ? spec.sort_by : null;
   let sortDesc = !!spec.sort_desc;
   const cols = spec.columns?.length ? spec.columns : Object.keys(rows[0] || {}).slice(0, 6);
+  const colSet = new Set(cols);
+  const extraLinksFor = (row) => {
+    if (!c.onNavigate) return [];
+    const links = rowLinks(row);
+    if (!links) return [];
+    return Object.values(links).filter((l) => !colSet.has(l.field) && !l.selfLink && !l.pairedWith);
+  };
+  const hasLinksCol = c.onNavigate && rows.some((r) => extraLinksFor(r).length > 0);
   const hasActions = c.actions.length > 0;
 
   const scroller = el("div", "mini-table-scroll mini-panel");
@@ -655,7 +792,7 @@ function renderDataGrid(spec, rows, extent, c) {
     close.addEventListener("click", () => { drawer.hidden = true; });
     top.appendChild(close);
     drawer.appendChild(top);
-    const dl = inspectorList(row);
+    const dl = inspectorList(row, c);
     if (dl) drawer.appendChild(dl);
     const actions = actionBar(row, c);
     if (actions) drawer.appendChild(actions);
@@ -683,6 +820,11 @@ function renderDataGrid(spec, rows, extent, c) {
       th.appendChild(btn);
       htr.appendChild(th);
     }
+    if (hasLinksCol) {
+      const th = el("th", "mini-xref-col mini-eyebrow", "Links");
+      th.scope = "col";
+      htr.appendChild(th);
+    }
     if (hasActions) {
       const th = el("th", "mini-actions-col mini-eyebrow", "Actions");
       th.scope = "col";
@@ -696,22 +838,46 @@ function renderDataGrid(spec, rows, extent, c) {
       const tr = el("tr", "mini-tr-clickable");
       tr.tabIndex = 0;
       if (row === c.selected) tr.classList.add("is-selected");
+      const links = c.onNavigate ? rowLinks(row) : null;
       for (const k of cols) {
         const v = row[k];
+        const link = links?.[k];
         const td = el("td", typeof v === "number" ? "mini-num" : null);
         if (k === spec.badge && v != null) {
           td.appendChild(el("span", "mini-badge", fmt(v)));
         } else if (k === spec.metric_field && typeof v === "number" && Number.isFinite(v) && extent) {
           const cellBar = el("div", "mini-cell-bar");
-          cellBar.appendChild(el("span", "mini-num", fmt(v)));
+          if (link) {
+            const text = link.type === "list" ? `${link.urls.length}` : fmt(v);
+            cellBar.appendChild(xrefButton(link, row, c, { text }));
+          } else {
+            cellBar.appendChild(el("span", "mini-num", fmt(v)));
+          }
           const track = el("div", "mini-meter-track mini-meter-inline");
           const fill = el("div", "mini-meter-fill");
           fill.style.width = `${meterPct(v, extent, 4).toFixed(1)}%`;
           track.appendChild(fill);
           cellBar.appendChild(track);
           td.appendChild(cellBar);
+        } else if (link && v != null && v !== "") {
+          const text = link.type === "list"
+            ? `${link.urls.length} ${link.label || k}`
+            : link.relation ? link.label : urlSlug(link.url);
+          td.appendChild(xrefButton(link, row, c, { text }));
         } else {
           td.textContent = fmt(v);
+        }
+        tr.appendChild(td);
+      }
+      if (hasLinksCol) {
+        const td = el("td", "mini-xref-col");
+        const extras = extraLinksFor(row);
+        if (extras.length) {
+          const wrapLinks = el("div", "mini-xref-cell");
+          for (const link of extras.slice(0, 3)) {
+            wrapLinks.appendChild(xrefButton(link, row, c, { compact: true }));
+          }
+          td.appendChild(wrapLinks);
         }
         tr.appendChild(td);
       }
@@ -815,6 +981,8 @@ function renderCustom(def, spec, rows, extent, c, env) {
       el,
       fmt,
       img,
+      rowLinks,
+      onNavigate: c.onNavigate,
       actionBar: (row) => actionBar(row, c),
       selectable: (node2, row) => selectable(node2, row, c),
     });

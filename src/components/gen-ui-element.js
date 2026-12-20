@@ -8,9 +8,9 @@
 //
 // Attributes: src, contract, custom-prompt, hint, model, layout, schema-mode,
 //             auto-load, no-shadow
-// Properties: data, actions, registry, engine, policy, onSelect, onAction
+// Properties: data, actions, registry, engine, policy, onSelect, onAction, onNavigate
 // Events (bubbling, composed): genui:spec, genui:select, genui:action,
-//             genui:status, genui:error
+//             genui:navigate, genui:status, genui:error
 import { ContractError, compilePolicy, heuristic, layoutChoices, prepare, tidy } from "../core/index.js";
 import { LAYOUTS, renderSpec } from "./render.js";
 
@@ -114,6 +114,7 @@ export class GenUIElement extends Base {
   #policy = null;
   #onSelect = null;
   #onAction = null;
+  #onNavigate = null;
 
   #mounted = false;
   #view = null;
@@ -154,6 +155,9 @@ export class GenUIElement extends Base {
   get onAction() { return this.#onAction; }
   set onAction(fn) { this.#onAction = typeof fn === "function" ? fn : null; this.#invalidate(RENDER); }
 
+  get onNavigate() { return this.#onNavigate; }
+  set onNavigate(fn) { this.#onNavigate = typeof fn === "function" ? fn : null; this.#invalidate(RENDER); }
+
   // Read-only state for hosts and tests.
   get spec() { return this.#spec; }
   get specSource() { return this.#specSource; }
@@ -189,7 +193,7 @@ export class GenUIElement extends Base {
 
   // Upgrade properties set before the element was defined (they shadow the accessors).
   #upgradeProps() {
-    for (const p of ["data", "actions", "registry", "engine", "policy", "onSelect", "onAction"]) {
+    for (const p of ["data", "actions", "registry", "engine", "policy", "onSelect", "onAction", "onNavigate"]) {
       if (Object.prototype.hasOwnProperty.call(this, p)) {
         const v = this[p];
         delete this[p];
@@ -515,6 +519,10 @@ export class GenUIElement extends Base {
       onAction: (detail) => {
         this.#onAction?.(detail);
         this.#emit("genui:action", detail);
+      },
+      onNavigate: (detail) => {
+        this.#onNavigate?.(detail);
+        this.#emit("genui:navigate", detail);
       },
       onError: (error, info) => this.#emit("genui:error", { error, phase: "render", ...info }),
     });

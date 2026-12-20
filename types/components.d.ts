@@ -7,6 +7,7 @@ import type {
   ActionDetail,
   FieldDesc,
   GenUISpec,
+  NavigateDetail,
   Policy,
   Registry,
   Row,
@@ -27,6 +28,7 @@ export interface RenderOptions {
   actions?: RowAction[];
   onSelect?: (row: Row, index: number) => void;
   onAction?: (detail: ActionDetail) => void;
+  onNavigate?: (detail: NavigateDetail) => void;
   statusBadge?: StatusBadge;
   /** A row to start selected (kept across filter/sort redraws). */
   selected?: Row | null;
@@ -109,6 +111,7 @@ export interface GenUIEventMap {
   "genui:spec": CustomEvent<GenUISpecEventDetail>;
   "genui:select": CustomEvent<GenUISelectDetail>;
   "genui:action": CustomEvent<ActionDetail>;
+  "genui:navigate": CustomEvent<NavigateDetail>;
   "genui:status": CustomEvent<GenUIStatus & { source: GenUISource | null }>;
   "genui:error": CustomEvent<GenUIErrorDetail>;
 }
@@ -133,6 +136,7 @@ export class GenUIElement extends HTMLElement {
   policy: Policy | null;
   onSelect: ((row: Row, index: number) => void) | null;
   onAction: ((detail: ActionDetail) => void) | null;
+  onNavigate: ((detail: NavigateDetail) => void) | null;
 
   readonly spec: GenUISpec | null;
   readonly specSource: GenUISource | null;
