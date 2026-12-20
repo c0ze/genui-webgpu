@@ -10,7 +10,7 @@ const thumb = (hue, label) =>
     `<text x="30" y="100" font-family="monospace" font-size="20" fill="white">${label}</text></svg>`);
 
 export const SAMPLES = {
-  "Reliquary search": {
+  "Notes search (synthetic)": {
     query: "rehearsal notes",
     results: [
       { id: "m-101", title: "Rehearsal, March: the second riff", score: 0.91, route: "domain:music",

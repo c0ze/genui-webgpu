@@ -25,6 +25,24 @@
 </header>
 
 <main>
+<aside id="webgpu-banner" class="webgpu-banner" role="alert" hidden>
+  <div class="webgpu-banner-body">
+    <p class="webgpu-banner-title">WebGPU is disabled or unavailable — running in instant rules-only mode</p>
+    <p id="webgpu-banner-reason" class="webgpu-banner-reason">
+      The interactive playground still works using deterministic rules, but loading the local AI model in your browser requires WebGPU.
+    </p>
+    <ul class="webgpu-banner-steps">
+      <li><strong>Chrome / Edge / Brave:</strong> Turn on <em>Use graphics acceleration when available</em> in <code>chrome://settings/system</code>. On Linux, also enable <code>chrome://flags/#enable-unsafe-webgpu</code> and <code>chrome://flags/#enable-vulkan</code>, then relaunch.</li>
+      <li><strong>Firefox:</strong> Open <code>about:config</code> and set <code>dom.webgpu.enabled</code> to <code>true</code>.</li>
+      <li><strong>Safari:</strong> Enable <strong>WebGPU</strong> in <em>Settings → Advanced → Feature Flags</em> (enabled by default in Safari 26+).</li>
+    </ul>
+  </div>
+  <div class="webgpu-banner-actions">
+    <button id="webgpu-retry" type="button">Retry check</button>
+    <button id="webgpu-dismiss" class="link" type="button" aria-label="Dismiss WebGPU warning">Dismiss</button>
+  </div>
+</aside>
+
 <section id="panel-play" role="tabpanel" aria-labelledby="tab-play" class="play">
   <aside class="controls" aria-label="Playground controls">
     <fieldset>

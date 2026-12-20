@@ -176,9 +176,39 @@ engine.addEventListener("status", (e) => {
   if (s.state === "ready") {
     $("model-status").textContent = `${s.modelId} ready (${s.backend}${s.loadMs ? `, ${(s.loadMs / 1000).toFixed(1)} s` : ""})`;
     $("progress-bar").parentElement.hidden = true;
+    hideWebGpuWarning();
   } else if (s.state === "error") {
     $("model-status").textContent = `Model error: ${s.error}`;
+    $("progress-bar").parentElement.hidden = true;
+    if (isWebGpuFailure(s.error)) showWebGpuWarning(`WebGPU failed (${s.error}). Make sure WebGPU and hardware acceleration are enabled, then retry.`);
   }
+});
+
+// ---- WebGPU warning banner ------------------------------------------------------------------
+
+const isWebGpuFailure = (err) => {
+  const msg = err && err.message ? err.message : String(err || "");
+  return /webgpu|gpuadapter|gpudevice|adapter|device (was )?lost|mapasync|shader-f16|vulkan|requestadapter|not available in this browser/i.test(msg);
+};
+
+function showWebGpuWarning(reason) {
+  $("webgpu-banner-reason").textContent = reason ||
+    "The interactive playground still works using deterministic rules, but loading the local AI model in your browser requires WebGPU.";
+  $("webgpu-banner").hidden = false;
+}
+
+function hideWebGpuWarning() {
+  $("webgpu-banner").hidden = true;
+}
+
+$("webgpu-dismiss").addEventListener("click", hideWebGpuWarning);
+$("webgpu-retry").addEventListener("click", () => {
+  $("model-status").textContent = "Re-checking WebGPU…";
+  initModels().catch((err) => {
+    const msg = err && err.message ? err.message : String(err);
+    $("model-status").textContent = `Model check failed: ${msg}`;
+    showWebGpuWarning(`WebGPU check failed (${msg}). Enable WebGPU in your browser settings and reload.`);
+  });
 });
 
 // ---- cache ------------------------------------------------------------------------------------
@@ -307,9 +337,16 @@ async function initModels() {
   engine.options.model = sel.value || null;
   if (!engine.ready && engine.options.model) view.refresh();
   $("load").disabled = !hasGpu;
-  $("model-status").textContent = hasGpu
-    ? "WebGPU found. Rules draw instantly; load a model to let it choose. The first download is cached by the browser."
-    : "No WebGPU adapter here: rules only. Use a recent Chrome or Edge to run the model.";
+  if (hasGpu) {
+    hideWebGpuWarning();
+    $("model-status").textContent =
+      "WebGPU found. Rules draw instantly; load a model to let it choose. The first download is cached by the browser.";
+  } else {
+    showWebGpuWarning(
+      "No WebGPU adapter was detected in this browser. Turn on WebGPU (or hardware acceleration) below to run local AI models — the playground will continue working in rules-only mode.",
+    );
+    $("model-status").textContent = "No WebGPU adapter here: rules only. Turn on WebGPU (see banner above) to load a local model.";
+  }
 }
 
 $("model").addEventListener("change", () => {
@@ -326,7 +363,14 @@ $("load").addEventListener("click", async () => {
     view.setAttribute("model", engine.modelId || id);
     view.engine = engine; // re-run generation now that the model is ready
   } catch (err) {
-    $("model-status").textContent = `Could not load the model: ${err && err.message ? err.message : err}`;
+    const msg = err && err.message ? err.message : String(err);
+    $("model-status").textContent = `Could not load the model: ${msg}`;
+    $("progress-bar").parentElement.hidden = true;
+    showWebGpuWarning(
+      isWebGpuFailure(err)
+        ? `WebGPU failed while loading the model (${msg}). Enable WebGPU and hardware acceleration below, then retry.`
+        : `Model failed to load (${msg}). If WebGPU is disabled or blocked by your browser/GPU driver, enable it using the steps below.`,
+    );
   } finally {
     $("load").disabled = false;
   }

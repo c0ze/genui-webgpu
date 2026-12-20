@@ -37,6 +37,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; }
 body {
   background: var(--bg);
@@ -81,6 +82,32 @@ h1 { font-size: 18px; margin: 0; letter-spacing: -.01em; }
 
 /* ---- playground --------------------------------------------------------------- */
 main { padding: 20px 24px 48px; }
+.webgpu-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  border: 1.5px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 11%, var(--panel));
+  color: var(--ink);
+}
+.webgpu-banner-body { flex: 1 1 420px; display: grid; gap: 6px; }
+.webgpu-banner-title { font-size: 14px; font-weight: 700; color: var(--warn); margin: 0; }
+.webgpu-banner-reason { margin: 0; font-size: 13px; }
+.webgpu-banner-steps { margin: 2px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); display: grid; gap: 3px; }
+.webgpu-banner-steps code {
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.webgpu-banner-actions { display: flex; gap: 8px; align-items: center; }
 .play { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 20px; align-items: start; }
 .controls { display: grid; gap: 12px; position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow: auto; padding-right: 4px; }
 fieldset {
