@@ -121,10 +121,14 @@ export function defaultSchemaMode(modelId: string | null | undefined): SchemaMod
 export function localModelUrl(modelId: string, weightsBaseUrl?: string): string;
 /** HEAD probe for locally hosted weights; memoized per URL. */
 export function detectLocalModel(url: string, opts?: { fetch?: typeof fetch; timeoutMs?: number }): Promise<boolean>;
+/** True for errors after which the worker is unusable; never for a QueueTimeoutError (a long shared-queue wait). */
 export function isDeadWorkerError(error: unknown): boolean;
 export function stripThink(text: unknown): string;
-/** Stable key for a registry's components (part of the cache key). */
-export function registryKey(registry: Registry | null | undefined): string;
+/**
+ * Stable key for a registry's components (part of the cache key). With `desc`
+ * (and `rows`) it also names the components whose `when(desc, rows)` accepts the data.
+ */
+export function registryKey(registry: Registry | null | undefined, desc?: FieldDesc[] | null, rows?: Row[] | null): string;
 
 export interface RemoteFallbackRequest {
   desc: FieldDesc[];
@@ -169,8 +173,16 @@ export interface EngineOptions {
   remoteCacheKey?: string | null;
   /** Per answer, ms. */
   timeoutMs?: number;
-  /** Model load + worker initialization timeout, ms (default 180_000). */
+  /**
+   * Model load + worker initialization timeout, ms (default 180_000). Each
+   * download/progress report restarts it, so only a load that stalls this long fails.
+   */
   loadTimeoutMs?: number;
+  /**
+   * Max wait in the SharedWorker queue behind other tabs before giving up with a
+   * QueueTimeoutError, ms (default 300_000). The `timeoutMs` answer clock starts once the request runs.
+   */
+  queueTimeoutMs?: number;
   onProgress?: ((report: ProgressReport) => void) | null;
   models?: readonly ModelDescriptor[];
   /** WebLLM appConfig (default: prebuilt + local). */
@@ -201,6 +213,10 @@ export interface GenerateArgs {
   policy?: Policy | null;
   registry?: Registry | null;
   schemaMode?: SchemaMode;
+  /** "reload" skips the cached answer, asks again and overwrites the cache entry. */
+  cache?: "default" | "reload";
+  /** Same as cache: "reload". */
+  bypassCache?: boolean;
 }
 
 export interface GenerateResult {
@@ -239,7 +255,7 @@ export class GenUIEngine extends EventTarget {
   /** Monotonic lifecycle counter incremented on load/switch/reload/dispose. */
   readonly epoch: number;
   /** Safe WebGPU detection: false in Node, insecure contexts or without an adapter. */
-  hasWebGPU(): Promise<boolean>;
+  hasWebGPU(options?: { fresh?: boolean }): Promise<boolean>;
   availableModels(): Promise<AvailableModel[]>;
   defaultModel(): Promise<string>;
   configHashFor(modelId: string | null | undefined): Promise<string>;

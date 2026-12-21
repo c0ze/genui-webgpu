@@ -15,15 +15,10 @@ export function parseLoose(text, fixes) {
     try { const v = lines.map((l) => JSON.parse(l)); fixes.push(`read ${v.length} JSON lines`); return v; } catch {}
   }
   // JSON5-ish and Python-ish: comments, trailing commas, single quotes,
-  // unquoted keys, NaN, True/False/None.
+  // unquoted keys, NaN, True/False/None. A tokenizer, so text inside strings
+  // ("True Detective", "https://…", "don't") is never touched.
   if (/^[{[]/.test(t)) {
-    const repaired = t
-      .replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1")
-      .replace(/'([^'\\]*(?:\\.[^'\\]*)*)'/g, (_, s) => JSON.stringify(s))
-      .replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":')
-      .replace(/\bNaN\b|\bundefined\b|\bNone\b/g, "null").replace(/\bTrue\b/g, "true").replace(/\bFalse\b/g, "false")
-      .replace(/,\s*([}\]])/g, "$1");
-    try { const v = JSON.parse(repaired); fixes.push("repaired loose JSON (comments, quotes, trailing commas)"); return v; } catch {}
+    try { const v = JSON.parse(repairLooseJson(t)); fixes.push("repaired loose JSON (comments, quotes, trailing commas)"); return v; } catch {}
   }
   // CSV/TSV with a header line. Quoted cells may hold separators, doubled
   // quotes and line breaks.
@@ -37,6 +32,78 @@ export function parseLoose(text, fixes) {
     }
   }
   throw new Error("not JSON, JSON lines or CSV");
+}
+
+const LOOSE_LITERALS = { True: "true", False: "false", None: "null", NaN: "null", undefined: "null" };
+const isIdentStart = (c) => /[A-Za-z_$]/.test(c);
+const isIdentPart = (c) => /[\w$]/.test(c);
+
+// Loose JSON → strict JSON text, one character at a time. Double-quoted strings
+// are copied verbatim, single-quoted ones re-quoted; comments, bare Python /
+// JS literals, unquoted keys and trailing commas are handled only outside
+// strings. The result may still be invalid: JSON.parse decides.
+export function repairLooseJson(src) {
+  const n = src.length;
+  let out = "";
+  let last = "";                     // last significant (non-space) character emitted
+  const emit = (s) => { out += s; const t = s.trim(); if (t) last = t[t.length - 1]; };
+  const nextSignificant = (from) => {
+    let j = from;
+    for (;;) {
+      while (j < n && /\s/.test(src[j])) j++;
+      if (src[j] === "/" && src[j + 1] === "/") { while (j < n && src[j] !== "\n") j++; continue; }
+      if (src[j] === "/" && src[j + 1] === "*") { const e = src.indexOf("*/", j + 2); j = e < 0 ? n : e + 2; continue; }
+      return src[j];
+    }
+  };
+  let i = 0;
+  while (i < n) {
+    const c = src[i];
+    if (c === '"') {
+      let j = i + 1, inner = "";
+      while (j < n && src[j] !== '"') {
+        if (src[j] === "\\" && j + 1 < n) { inner += src[j] + src[j + 1]; j += 2; continue; }
+        inner += src[j] === "\n" ? "\\n" : src[j] === "\r" ? "\\r" : src[j] === "\t" ? "\\t" : src[j];
+        j++;
+      }
+      emit(`"${inner}"`);
+      i = j + 1;
+      continue;
+    }
+    if (c === "'") {
+      let j = i + 1, inner = "";
+      while (j < n && src[j] !== "'") {
+        const ch = src[j];
+        if (ch === "\\" && j + 1 < n) { const e = src[j + 1]; inner += e === "'" ? "'" : `\\${e}`; j += 2; continue; }
+        inner += ch === '"' ? '\\"' : ch === "\n" ? "\\n" : ch === "\r" ? "\\r" : ch === "\t" ? "\\t" : ch;
+        j++;
+      }
+      emit(`"${inner}"`);
+      i = j + 1;
+      continue;
+    }
+    if (c === "/" && src[i + 1] === "/") { while (i < n && src[i] !== "\n") i++; continue; }
+    if (c === "/" && src[i + 1] === "*") { const e = src.indexOf("*/", i + 2); i = e < 0 ? n : e + 2; continue; }
+    if (c === "," ) {
+      const next = nextSignificant(i + 1);
+      if (next === "}" || next === "]") { i++; continue; }   // trailing comma
+      emit(c); i++; continue;
+    }
+    if (isIdentStart(c) || (/\d/.test(c) && (last === "{" || last === ","))) {
+      let j = i + 1;
+      while (j < n && isIdentPart(src[j])) j++;
+      const word = src.slice(i, j);
+      const keyPosition = (last === "{" || last === ",") && nextSignificant(j) === ":";
+      if (keyPosition && (isIdentStart(c) || /^\d+$/.test(word))) emit(JSON.stringify(word));
+      else if (Object.prototype.hasOwnProperty.call(LOOSE_LITERALS, word)) emit(LOOSE_LITERALS[word]);
+      else emit(word);
+      i = j;
+      continue;
+    }
+    emit(c);
+    i++;
+  }
+  return out;
 }
 
 // Split CSV/TSV text into records of trimmed cells. The quote state carries
@@ -273,15 +340,11 @@ export function rowLinks(row) {
 
 // ---- crosslink resolver (fetches one or many linked JSON resources) ---------------
 
-const COLLECTION_KEYS = ["results", "items", "data", "rows", "docs", "entries"];
+const COLLECTION_KEYS = ["results", "items", "data", "rows", "docs", "entries", "result"];
 
 function isCollectionEnvelope(obj) {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
-  for (const k of COLLECTION_KEYS) {
-    if (isRecordList(obj[k])) return true;
-  }
-  if (isRecordList(obj.result)) return true;
-  return false;
+  return COLLECTION_KEYS.some((k) => isRecordList(obj[k]));
 }
 
 function unwrapSingleRecord(payload) {
@@ -304,7 +367,30 @@ function unwrapSingleRecord(payload) {
   return payload;
 }
 
-function extractTargetUrls(target) {
+const isPlainRecord = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+
+// The records one fetched JSON value holds: an array of records, a collection
+// envelope ({ results: [...] }, { data: [...] }, …) or a single (possibly
+// enveloped) record. Used for single and batch resolution alike.
+function extractRecords(val) {
+  if (Array.isArray(val)) return val.filter(isPlainRecord);
+  if (isCollectionEnvelope(val)) {
+    const k = COLLECTION_KEYS.find((key) => isRecordList(val[key]));
+    return val[k];
+  }
+  if (isPlainRecord(val)) return [unwrapSingleRecord(val)];
+  return [];
+}
+
+function toHttpUrl(u, baseUrl) {
+  if (typeof u !== "string" || !u.trim()) return null;
+  let url;
+  try { url = baseUrl ? new URL(u.trim(), baseUrl) : new URL(u.trim()); } catch { return null; }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  return isLinkUrl(url.href) ? url.href : null;
+}
+
+function extractTargetUrls(target, baseUrl) {
   let raw = [];
   if (typeof target === "string") raw = [target];
   else if (Array.isArray(target)) raw = target;
@@ -315,11 +401,29 @@ function extractTargetUrls(target) {
   const seen = new Set();
   const out = [];
   for (const u of raw) {
-    if (!isLinkUrl(u)) continue;
-    const clean = u.trim();
-    if (!seen.has(clean)) { seen.add(clean); out.push(clean); }
+    // Absolute http(s) URLs keep their exact spelling (cache keys); relative
+    // ones resolve against baseUrl and must still end up http(s).
+    const clean = isLinkUrl(u) ? u.trim() : baseUrl ? toHttpUrl(u, baseUrl) : null;
+    if (clean && !seen.has(clean)) { seen.add(clean); out.push(clean); }
   }
   return out;
+}
+
+// allowOrigins / allowUrl → one predicate over absolute URLs (null: allow all).
+function urlPolicy({ allowOrigins, allowUrl } = {}) {
+  const origins = allowOrigins == null ? null : new Set([].concat(allowOrigins).map((o) => {
+    try { return new URL(String(o)).origin; } catch { return String(o); }
+  }));
+  if (!origins && typeof allowUrl !== "function") return null;
+  return (href) => {
+    let url;
+    try { url = new URL(href); } catch { return false; }
+    if (origins && !origins.has(url.origin)) return false;
+    if (typeof allowUrl === "function") {
+      try { return !!allowUrl(url); } catch { return false; }
+    }
+    return true;
+  };
 }
 
 export async function resolveCrosslink(target, options = {}) {
@@ -329,18 +433,31 @@ export async function resolveCrosslink(target, options = {}) {
     fetch: fetchImpl = globalThis.fetch,
     signal,
     cache,
+    credentials = "omit",
+    baseUrl,
+    allowOrigins,
+    allowUrl,
   } = options;
   if (typeof fetchImpl !== "function") throw new Error("fetch is not available");
-  const urls = extractTargetUrls(target);
-  if (!urls.length) throw new Error("No valid http(s) URLs to follow");
+  const valid = extractTargetUrls(target, baseUrl);
+  if (!valid.length) throw new Error("No valid http(s) URLs to follow");
+  const allowed = urlPolicy({ allowOrigins, allowUrl });
+  const blocked = [];
+  const urls = allowed ? valid.filter((u) => (allowed(u) ? true : (blocked.push({ url: u, error: `${safeHost(u)} is not an allowed origin` }), false))) : valid;
+  if (!urls.length) throw new Error(`No allowed URLs to follow (${blocked.length} blocked by allowOrigins/allowUrl)`);
 
   async function fetchOne(url) {
     if (cache && typeof cache.has === "function" && cache.has(url)) return cache.get(url);
     const res = await fetchImpl(url, {
       signal,
+      credentials,
       headers: { accept: "application/json, text/plain;q=0.9, */*;q=0.5" },
     });
-    if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
+    // A redirect may not leave the allowed origins either.
+    if (allowed && typeof res?.url === "string" && res.url && !allowed(res.url)) {
+      throw new Error(`${safeHost(url)} redirected to a disallowed URL`);
+    }
+    if (!res.ok) throw new Error(`${safeHost(url)} answered ${res.status}`);
     const ct = (res.headers?.get?.("content-type") || "").toLowerCase();
     const text = await res.text();
     if (ct.includes("text/html") || /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(text)) {
@@ -357,30 +474,30 @@ export async function resolveCrosslink(target, options = {}) {
         if (cache && typeof cache.set === "function") cache.set(url, ext);
         return ext;
       }
-      throw new Error(`Response from ${new URL(url).host} was not JSON`);
+      throw new Error(`Response from ${safeHost(url)} was not JSON`);
     }
     const entry = { kind: "json", value: parsed };
     if (cache && typeof cache.set === "function") cache.set(url, entry);
     return entry;
   }
 
+  const total = valid.length;
   if (urls.length === 1) {
     const one = await fetchOne(urls[0]);
     if (one.kind === "external") {
-      return { kind: "external", url: urls[0], contentType: one.contentType, urls, fetched: 0, total: 1, truncated: false, errors: [] };
+      return { kind: "external", url: urls[0], contentType: one.contentType, urls, fetched: 0, fetchedUrls: 0, total, truncated: false, errors: blocked };
     }
-    const val = one.value;
-    let data;
-    if (Array.isArray(val) || isCollectionEnvelope(val)) data = val;
-    else data = [unwrapSingleRecord(val)];
-    return { kind: "data", data, urls, fetched: 1, total: 1, truncated: false, errors: [] };
+    const records = extractRecords(one.value);
+    // Primitive arrays / scalars: hand the value on as is (prepare() wraps them).
+    const data = records.length ? records : Array.isArray(one.value) ? one.value : [one.value];
+    return { kind: "data", data, urls, fetched: records.length || data.length, fetchedUrls: 1, total, truncated: false, errors: blocked };
   }
 
   const cap = Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 16);
   const batch = urls.slice(0, cap);
   const workers = Math.max(1, Math.min(batch.length, Number.isFinite(concurrency) ? Math.floor(concurrency) : 6));
   const slots = new Array(batch.length);
-  const errors = [];
+  const errors = [...blocked];
   let cursor = 0;
 
   async function worker() {
@@ -405,53 +522,92 @@ export async function resolveCrosslink(target, options = {}) {
 
   const records = [];
   let external = null;
+  let fetchedUrls = 0;
   for (const item of slots) {
     if (!item) continue;
+    fetchedUrls++;
     if (item.kind === "external") { if (!external) external = item; continue; }
-    const val = item.value;
-    if (Array.isArray(val)) {
-      for (const el of val) if (el && typeof el === "object" && !Array.isArray(el)) records.push(el);
-    } else if (val && typeof val === "object") {
-      records.push(unwrapSingleRecord(val));
-    }
+    records.push(...extractRecords(item.value));
   }
 
+  const truncated = urls.length > batch.length;
   if (!records.length) {
     if (external) {
-      return { kind: "external", url: external.url, contentType: external.contentType, urls: batch, fetched: 0, total: urls.length, truncated: urls.length > batch.length, errors };
+      return { kind: "external", url: external.url, contentType: external.contentType, urls: batch, fetched: 0, fetchedUrls, total, truncated, errors };
     }
     throw new Error(errors[0]?.error || "Could not load linked records");
   }
 
-  return {
-    kind: "data",
-    data: records,
-    urls: batch,
-    fetched: records.length,
-    total: urls.length,
-    truncated: urls.length > batch.length,
-    errors,
-  };
+  return { kind: "data", data: records, urls: batch, fetched: records.length, fetchedUrls, total, truncated, errors };
 }
 
-export function normalize(rows, fixes) {
+function safeHost(u) {
+  try { return new URL(u).host; } catch { return String(u); }
+}
+
+// ---- numbers from text ----------------------------------------------------------------
+
+// Plain or comma-grouped (strictly 3-digit groups) decimals: "172", "-4.5",
+// "1,358", "2.5e3". Never "12,34", ".5" or "+3".
+const NUMERIC_TEXT = /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:e[+-]?\d+)?$/i;
+const DIGITS_ONLY = /^[-+]?\d+$/;
+
+// The number a string reads as, or null. Identifiers that only look numeric
+// stay text: leading zeros ("0007", "02139") and integers past 2^53
+// ("9007199254740993") would lose information as numbers.
+export function parseNumericText(raw) {
+  if (typeof raw !== "string") return null;
+  const s = raw.trim();
+  if (!NUMERIC_TEXT.test(s)) return null;
+  const intPart = s.replace(/^-/, "").split(/[.e]/i)[0].replace(/,/g, "");
+  if (intPart.length > 1 && intPart[0] === "0") return null;
+  if (intPart.length > 15) return null;
+  const n = Number(s.replace(/,/g, ""));
+  if (!Number.isFinite(n)) return null;
+  if (Number.isInteger(n) && !/[.e]/i.test(s) && !Number.isSafeInteger(n)) return null;
+  return n;
+}
+
+// Digit strings that must stay text (zip codes, ids, big integers).
+const looksLikeIdentifier = (s) => {
+  const t = s.trim();
+  return DIGITS_ONLY.test(t) && parseNumericText(t) === null;
+};
+
+const keepsText = (meta) => !!meta && (meta.kind === "short text" || meta.kind === "long text" || meta.type === "string" || meta.format === "id");
+
+function nullishSet(nullish) {
+  if (nullish == null) return NULLISH;
+  const out = new Set();
+  for (const v of typeof nullish === "string" ? [nullish] : nullish) out.add(String(v).trim().toLowerCase());
+  return out;
+}
+
+export function normalize(rows, fixes, options = {}) {
+  const fields = (options && options.fields) || {};
+  const nulls = nullishSet(options && options.nullish);
+  const isNullish = (v) => nulls.has(v.trim().toLowerCase());
   const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))];
   const count = { html: 0, nulls: 0, numbers: 0, missing: 0 };
   for (const k of keys) {
     const vals = rows.map((r) => r[k]);
     count.missing += vals.filter((v) => v === undefined).length;
-    // "172", "1,358", " 4.5 " → numbers when most of the column reads as numbers.
-    const strs = vals.filter((v) => typeof v === "string" && !NULLISH.has(v.trim().toLowerCase()));
-    const numeric = strs.filter((s) => /^-?[\d,]*\.?\d+(e-?\d+)?$/i.test(s.trim().replace(/,(?=\d{3}\b)/g, "")));
-    const toNumber = strs.length > 0 && numeric.length / strs.length >= 0.8;
+    // "172", "1,358", " 4.5 " → numbers when most of the column reads as numbers,
+    // unless the host says the field is text or a value only looks numeric
+    // (one zero-padded zip code keeps the whole column as text).
+    const strs = vals.filter((v) => typeof v === "string" && !isNullish(v));
+    const numeric = strs.filter((s) => parseNumericText(s) !== null);
+    const toNumber = !keepsText(fields[k]) && strs.length > 0 && numeric.length / strs.length >= 0.8
+      && !strs.some(looksLikeIdentifier);
     for (const r of rows) {
       let v = r[k];
       if (v === undefined) { r[k] = null; continue; }
       if (typeof v !== "string") continue;
-      if (NULLISH.has(v.trim().toLowerCase())) { r[k] = null; count.nulls++; continue; }
+      if (isNullish(v)) { r[k] = null; count.nulls++; continue; }
       if (/<[a-z][^>]*>/i.test(v)) { v = stripHtml(v); count.html++; }
-      if (toNumber && /^-?[\d,]*\.?\d+(e-?\d+)?$/i.test(v.trim().replace(/,(?=\d{3}\b)/g, ""))) {
-        v = Number(v.trim().replace(/,/g, "")); count.numbers++;
+      const n = toNumber ? parseNumericText(v) : null;
+      if (n !== null) {
+        v = n; count.numbers++;
       } else if (/^(true|false|yes|no)$/i.test(v.trim()) && vals.every((x) => x == null || typeof x === "boolean" || /^(true|false|yes|no)$/i.test(String(x).trim()))) {
         v = /^(true|yes)$/i.test(v.trim());
       }
@@ -465,43 +621,159 @@ export function normalize(rows, fixes) {
   return rows;
 }
 
+// ---- display formats (pure: never part of desc, the prompt or the signature) -------
+
+const FORMAT_KEYS = {
+  year: /year|founded|born|premiered|released/,
+  id: /(^|[_.-])(id|uid|zip|postal|code|phone|isbn|sku)$|episode_id/,
+  currency: /(^|[_.\s-])(price|cost|usd|eur|salary|revenue|budget|amount)s?($|[_.\s-])/,
+  percent: /(^|[_.\s-])(pct|percent|percentage|rate|ratio|probability)($|[_.\s-])/,
+  bytes: /(^|[_.\s-])(bytes|size_bytes|memory_bytes)$/,
+  duration: /duration|runtime|_ms$|_sec$|_secs$|_seconds$|_minutes$|_mins$|elapsed/,
+};
+
+const toNum = (v) => (typeof v === "number" ? v : typeof v === "string" ? parseNumericText(v) : null);
+
+/**
+ * A display format for one column, from its key and values: "year", "id",
+ * "currency", "percent", "bytes", "duration", "datetime", or null.
+ */
+export function inferFieldFormat(key, values) {
+  const k = String(key ?? "").toLowerCase();
+  const present = (Array.isArray(values) ? values : []).filter((v) => v !== null && v !== undefined && v !== "");
+  const share = (pred) => (present.length ? present.filter(pred).length / present.length : 0);
+  const nums = present.map(toNum);
+  const numericShare = present.length ? nums.filter((n) => n !== null).length / present.length : 0;
+  if (FORMAT_KEYS.year.test(k) && present.length && nums.every((n) => Number.isInteger(n) && n >= 1800 && n <= 2150)) return "year";
+  if (FORMAT_KEYS.id.test(k)) return "id";
+  if (!present.length) return null;
+  if (numericShare >= 0.8) {
+    if (FORMAT_KEYS.currency.test(k)) return "currency";
+    if (FORMAT_KEYS.percent.test(k)) return "percent";
+    if (FORMAT_KEYS.bytes.test(k)) return "bytes";
+    if (FORMAT_KEYS.duration.test(k)) return "duration";
+  } else if (FORMAT_KEYS.duration.test(k) && share((v) => typeof v === "string" && /^P(?:\d|T\d)/.test(v)) >= 0.8) {
+    return "duration";                                                         // ISO 8601 "PT2H10M"
+  }
+  if (share(isDate) >= 0.75) return "datetime";
+  return null;
+}
+
+/** Display formats for every column with one (host `format` overrides win). */
+export function inferFormats(rows, fieldOverrides = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const keys = [...new Set(list.flatMap((r) => (r && typeof r === "object" ? Object.keys(r) : [])))];
+  const out = {};
+  for (const k of keys) {
+    const forced = fieldOverrides && fieldOverrides[k] && fieldOverrides[k].format;
+    const f = typeof forced === "string" && forced ? forced : inferFieldFormat(k, list.map((r) => r && r[k]));
+    if (f) out[k] = f;
+  }
+  return out;
+}
+
 // ---- rows → what the model reads ------------------------------------------------
 
-export function describe(rows) {
+const FIELD_KINDS = new Set(["number", "boolean", "image", "date", "link", "long text", "short text"]);
+
+export function describe(rows, fields = {}) {
   const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))];
   return keys.map((key) => {
     const present = rows.map((r) => r[key]).filter((v) => v !== null && v !== undefined && v !== "");
     const share = (pred) => present.length ? present.filter(pred).length / present.length : 0;
-    const kind = !present.length ? "empty"
+    const meta = (fields && fields[key]) || null;
+    const inferred = !present.length ? "empty"
       : share((v) => typeof v === "number") >= 0.9 ? "number"
       : share((v) => typeof v === "boolean") >= 0.9 ? "boolean"
       : share(isImage) >= 0.8 ? "image"
       : share(isDate) >= 0.75 ? "date"
       : share(isUrl) >= 0.8 ? "link"
       : present.some((v) => String(v).length > 80) ? "long text" : "short text";
+    const kind = present.length && meta && FIELD_KINDS.has(meta.kind) ? meta.kind : inferred;
     const distinct = new Set(present.map(String)).size;
     // Data values reach the prompt: keep the example short and on one line.
-    const sample = kind === "image" ? "(image url)" : String(present[0] ?? "").replace(/\s+/g, " ").slice(0, 48);
+    // Sensitive fields never show a value at all.
+    const sample = meta && meta.sensitive ? "(redacted)"
+      : kind === "image" ? "(image url)" : String(present[0] ?? "").replace(/\s+/g, " ").slice(0, 48);
     return { key, kind, distinct, filled: present.length, sample };
   }).filter((d) => d.kind !== "empty");
 }
 
 // What the model is shown: the best-filled fields, links last, at most `max`.
 // The prompt and the schema both use this list, so every slot stays answerable.
-export function forModel(desc, rows, max = 16) {
-  const rank = (d) => (d.kind === "link" ? 1 : 0) * 10 - d.filled / rows;
-  return desc.filter((d) => d.filled / rows >= 0.5).sort((a, b) => rank(a) - rank(b)).slice(0, max)
+// Host field options: `hidden` fields are never shown, a higher `priority`
+// ranks a field ahead (and keeps it even when sparse).
+export function forModel(desc, rows, max = 16, fields = {}) {
+  const meta = (d) => (fields && fields[d.key]) || {};
+  const prio = (d) => (Number.isFinite(meta(d).priority) ? meta(d).priority : 0);
+  const rank = (d) => (d.kind === "link" ? 1 : 0) * 10 - d.filled / rows - prio(d) * 100;
+  return desc.filter((d) => !meta(d).hidden && (d.filled / rows >= 0.5 || prio(d) > 0)).sort((a, b) => rank(a) - rank(b)).slice(0, max)
     .sort((a, b) => desc.indexOf(a) - desc.indexOf(b));
 }
 
+// ---- foreign-key link templates ------------------------------------------------------
+
+// { author_id: "/api/users/{value}" } or "author_id:/api/users/{value}; org_id:https://…/{value}".
+function parseLinkTemplates(links) {
+  if (!links) return [];
+  if (typeof links === "string") {
+    return links.split(/[;\n]/).map((part) => {
+      const at = part.indexOf(":");
+      return at > 0 ? [part.slice(0, at).trim(), part.slice(at + 1).trim()] : null;
+    }).filter((e) => e && e[0] && e[1]);
+  }
+  if (typeof links === "object") return Object.entries(links).filter(([k, v]) => k && typeof v === "string" && v.trim()).map(([k, v]) => [k, v.trim()]);
+  return [];
+}
+
+/** Fill a `{value}` link template; null unless the result is an absolute http(s) URL. */
+export function fillLinkTemplate(template, value, baseUrl) {
+  if (value === null || value === undefined || value === "" || typeof value === "object") return null;
+  const filled = String(template).replaceAll("{value}", encodeURIComponent(String(value)));
+  let base = baseUrl;
+  if (!base && typeof location !== "undefined" && location && location.href) base = location.href;
+  let url;
+  try { url = base ? new URL(filled, base) : new URL(filled); } catch { return null; }
+  return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+}
+
+function applyLinkTemplates(rows, links, { baseUrl, fields = {} } = {}) {
+  const templates = parseLinkTemplates(links);
+  if (!templates.length) return 0;
+  let added = 0;
+  for (const row of rows) {
+    for (const [field, template] of templates) {
+      if (!(field in row)) continue;
+      const url = fillLinkTemplate(template, row[field], baseUrl);
+      if (!url) continue;
+      const map = ROW_LINKS.get(row) || {};
+      const label = (fields[field] && typeof fields[field].label === "string" && fields[field].label) || prettyFieldName(field);
+      map[field] = { field, type: "single", url, label, relation: label, template: true };
+      ROW_LINKS.set(row, map);
+      added++;
+    }
+  }
+  return added;
+}
+
 // The whole pipeline: text or value in, rows + description + what was repaired out.
-export function prepare(input) {
+//   options.nullish   placeholder strings read as empty (default "unknown", "n/a", …; [] disables)
+//   options.fields    per-field host semantics: { label, kind, format, hidden, sensitive, priority }
+//   options.links     foreign-key templates, e.g. { author_id: "/api/users/{value}" }
+//   options.baseUrl   base for relative link templates
+export function prepare(input, options = {}) {
+  const opts = options && typeof options === "object" ? options : {};
+  const fields = opts.fields && typeof opts.fields === "object" ? opts.fields : {};
   const fixes = [];
   const value = typeof input === "string" ? parseLoose(input, fixes) : input;
-  const rows = normalize(findRows(value, fixes).map(flatten).filter((r) => Object.keys(r).length), fixes);
-  const all = describe(rows), desc = forModel(all, rows.length);
+  const rows = normalize(findRows(value, fixes).map(flatten).filter((r) => Object.keys(r).length), fixes, { fields, nullish: opts.nullish });
+  if (opts.links) {
+    const n = applyLinkTemplates(rows, opts.links, { baseUrl: opts.baseUrl, fields });
+    if (n) fixes.push(`${n} links built from link templates`);
+  }
+  const all = describe(rows, fields), desc = forModel(all, rows.length, 16, fields);
   if (desc.length < all.length) fixes.push(`model sees ${desc.length} of ${all.length} fields (sparse and link fields dropped)`);
-  return { rows, desc, fixes };
+  return { rows, desc, fixes, formats: inferFormats(rows, fields) };
 }
 
 // ---- stable hashing (spec caches, policy keys) ------------------------------------

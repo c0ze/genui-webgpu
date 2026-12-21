@@ -26,6 +26,9 @@ export const DEFAULT_WEBLLM_URL = `https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@
 export const DEFAULT_TIMEOUT_MS = 90_000;
 export const DEFAULT_LOAD_TIMEOUT_MS = 180_000;
 export const FALLBACK_MODEL = "Qwen3-1.7B-q4f16_1-MLC";
+// How long a request may wait behind other tabs' requests in the SharedWorker
+// queue before it gives up (the per-answer timeout starts once it runs).
+const DEFAULT_QUEUE_TIMEOUT_MS = 300_000;
 const SHARED_WORKER_NAME = "miniui-gen-webgpu";
 
 // ---- models ----------------------------------------------------------------------
@@ -114,8 +117,13 @@ export function detectLocalModel(url, { fetch: fetchFn = globalThis.fetch, timeo
 
 const messageOf = (e) => (e && e.message ? e.message : String(e));
 
-/** Errors after which the worker's WebAssembly state is unusable. */
-export const isDeadWorkerError = (e) => /GrammarMatcherInitError|Aborted\(|timed out/i.test(messageOf(e));
+/**
+ * Errors after which the worker's WebAssembly state is unusable. A request
+ * that only waited too long in the shared queue (QueueTimeoutError) says
+ * nothing about the worker: other tabs were simply busy.
+ */
+export const isDeadWorkerError = (e) => !(e && e.name === "QueueTimeoutError")
+  && /GrammarMatcherInitError|Aborted\(|timed out/i.test(messageOf(e));
 const isLostDevice = (e) => /mapAsync|device (was )?lost|GPUDevice|ModelNotLoaded/i.test(messageOf(e));
 
 function withTimeout(promise, ms, what) {
@@ -125,6 +133,66 @@ function withTimeout(promise, ms, what) {
     timer = setTimeout(() => reject(new Error(`${what}: timed out after ${Math.round(ms / 1000)} s`)), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+// Like withTimeout, but the clock restarts whenever `start`'s poke() is called
+// (download progress), so only a load that stops making progress times out.
+function withStallTimeout(start, ms, what) {
+  if (!ms || ms <= 0 || !Number.isFinite(ms)) return Promise.resolve().then(() => start(() => {}));
+  let timer = null;
+  let done = false;
+  let fail;
+  const timeout = new Promise((_, reject) => { fail = reject; });
+  const poke = () => {
+    if (done) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => fail(new Error(`${what}: timed out after ${Math.round(ms / 1000)} s without progress`)), ms);
+  };
+  poke();
+  return Promise.race([Promise.resolve().then(() => start(poke)), timeout]).finally(() => {
+    done = true;
+    clearTimeout(timer);
+  });
+}
+
+function queueTimeoutError(ms) {
+  const err = new Error(`waited ${Math.round(ms / 1000)} s in the shared engine queue behind other tabs`);
+  err.name = "QueueTimeoutError";
+  return err;
+}
+
+// A completion on a backend that reports when its request leaves the shared
+// queue: the queue wait has its own (long) limit and cancels the queued
+// request; the per-answer timeout only starts once the request runs.
+function completeQueued(backend, request, timeoutMs, queueTimeoutMs) {
+  return new Promise((resolve, reject) => {
+    let timer = null;
+    let settled = false;
+    const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const settle = (fn, v) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(v);
+    };
+    const arm = (ms, make, cancel) => {
+      clearTimeout(timer);
+      timer = null;
+      if (!ms || ms <= 0 || !Number.isFinite(ms)) return;
+      timer = setTimeout(() => {
+        const err = make();
+        if (cancel && ctl) { try { ctl.abort(err); } catch { /* ignore */ } }
+        settle(reject, err);
+      }, ms);
+    };
+    arm(queueTimeoutMs, () => queueTimeoutError(queueTimeoutMs), true);
+    const onStart = () => {
+      if (!settled) arm(timeoutMs, () => new Error(`no answer: timed out after ${Math.round(timeoutMs / 1000)} s`), false);
+    };
+    Promise.resolve()
+      .then(() => backend.complete(request, { onStart, signal: ctl ? ctl.signal : undefined }))
+      .then((v) => settle(resolve, v), (e) => settle(reject, e));
+  });
 }
 
 export function stripThink(text) {
@@ -144,11 +212,17 @@ function parseSpec(raw) {
   }
 }
 
-/** Stable key for the registered custom components (part of the cache key). */
-export function registryKey(registry) {
+/**
+ * Stable key for the registered custom components (part of the cache key).
+ * With `desc`, it also names the components whose `when(desc, rows)` accepts
+ * this data, so answers for different eligible sets never share a cache entry
+ * or an in-flight completion.
+ */
+export function registryKey(registry, desc, rows) {
   if (!registry || typeof registry.list !== "function") return "";
+  let base = "";
   try {
-    return registry
+    base = registry
       .list()
       .map((c) => {
         const name = typeof c === "string" ? c : c.name ?? c.id ?? "";
@@ -158,8 +232,12 @@ export function registryKey(registry) {
       .sort()
       .join("|");
   } catch {
-    return "";
+    base = "";
   }
+  if (!Array.isArray(desc) || typeof registry.availableFor !== "function") return base;
+  let eligible = [];
+  try { eligible = [...(registry.availableFor(desc, Array.isArray(rows) ? rows : undefined) || [])].map(String).sort(); } catch { eligible = []; }
+  return `${base}#eligible:${eligible.join(",")}`;
 }
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -272,7 +350,12 @@ export class SharedWorkerBackend {
     this.onProgress = null;
     this.modelId = null;
     this.appConfig = null;
+    // Set by the handshake: the worker reports when a queued request starts.
+    this.queueEvents = false;
   }
+
+  /** True when the worker says when a request leaves its queue ("started"). */
+  get reportsQueueStart() { return this.queueEvents; }
 
   scriptUrl() {
     const url = new URL(this.sharedWorkerUrl);
@@ -294,7 +377,8 @@ export class SharedWorkerBackend {
     };
     if (typeof port.start === "function") port.start();
     try {
-      await withTimeout(this.call("hello"), this.handshakeMs, "shared worker handshake");
+      const hello = await withTimeout(this.call("hello"), this.handshakeMs, "shared worker handshake");
+      this.queueEvents = !!(hello && hello.queueEvents === true);
     } catch (err) {
       if (this.port === port) this.drop(err);
       throw err;
@@ -305,6 +389,11 @@ export class SharedWorkerBackend {
     if (!msg) return;
     if (msg.type === "progress") { if (this.onProgress) this.onProgress(msg.report); return; }
     if (msg.type === "closing") { this.drop(new Error(`shared engine closed: ${msg.reason}`)); return; }
+    if (msg.type === "started") {
+      const started = this.pending.get(msg.ref);
+      if (started && typeof started.onStart === "function") { try { started.onStart(); } catch { /* caller's bug */ } }
+      return;
+    }
     const p = this.pending.get(msg.id);
     if (!p) return;
     this.pending.delete(msg.id);
@@ -316,17 +405,35 @@ export class SharedWorkerBackend {
     }
   }
 
-  call(type, payload = {}) {
+  call(type, payload = {}, { onStart, signal } = {}) {
     if (!this.port) return Promise.reject(new Error("shared worker not connected"));
+    if (signal && signal.aborted) return Promise.reject(signal.reason || abortError("the request was cancelled"));
     const id = this.nextId++;
     const port = this.port;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      let onAbort = null;
+      const cleanup = () => { if (signal && onAbort) signal.removeEventListener("abort", onAbort); };
+      this.pending.set(id, {
+        resolve: (v) => { cleanup(); resolve(v); },
+        reject: (e) => { cleanup(); reject(e); },
+        onStart,
+      });
+      if (signal) {
+        // Cancelled while queued: forget it here and ask the worker to skip it.
+        onAbort = () => {
+          if (!this.pending.has(id)) return;
+          this.pending.delete(id);
+          if (this.port === port) { try { port.postMessage({ type: "cancel", ref: id }); } catch { /* closed */ } }
+          reject(signal.reason || abortError("the request was cancelled"));
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
       try {
         port.postMessage({ id, type, ...payload });
       } catch (err) {
         // Uncloneable payload or a closed port: never leave the entry behind.
         this.pending.delete(id);
+        cleanup();
         reject(err);
       }
     });
@@ -361,9 +468,9 @@ export class SharedWorkerBackend {
     return this.call("load", { modelId, appConfig: this.appConfig, webllmUrl: this.webllmUrl });
   }
 
-  async complete(request) {
+  async complete(request, { onStart, signal } = {}) {
     await this.connect();
-    return this.call("complete", { modelId: this.modelId, appConfig: this.appConfig, webllmUrl: this.webllmUrl, request });
+    return this.call("complete", { modelId: this.modelId, appConfig: this.appConfig, webllmUrl: this.webllmUrl, request }, { onStart, signal });
   }
 
   // The worker's xgrammar heap is gone: ask it to close (it frees the name),
@@ -403,7 +510,9 @@ export class GenUIEngine extends BaseTarget {
    * @param {object|string} [options.contract]  default policy for generate()/peekCache()
    * @param {object} [options.registry]         default component registry for generate()/peekCache()
    * @param {number} [options.timeoutMs=90000]  per answer
-   * @param {number} [options.loadTimeoutMs=180000] per model-load step (WebLLM import, backend load)
+   * @param {number} [options.loadTimeoutMs=180000] per model-load step (WebLLM import, backend load);
+   *        progress reports restart it, so only a stalled load times out
+   * @param {number} [options.queueTimeoutMs=300000] max wait behind other tabs in the SharedWorker queue
    * @param {Function} [options.onProgress]     model download / load progress
    * @param {object[]} [options.models]         model descriptors (default DEFAULT_MODELS)
    * @param {object} [options.appConfig]        WebLLM appConfig (default: prebuilt + local)
@@ -426,6 +535,7 @@ export class GenUIEngine extends BaseTarget {
       registry: null,
       timeoutMs: DEFAULT_TIMEOUT_MS,
       loadTimeoutMs: DEFAULT_LOAD_TIMEOUT_MS,
+      queueTimeoutMs: DEFAULT_QUEUE_TIMEOUT_MS,
       onProgress: null,
       models: DEFAULT_MODELS,
       appConfig: null,
@@ -509,9 +619,13 @@ export class GenUIEngine extends BaseTarget {
 
   // -- capabilities ------------------------------------------------------------------------
 
-  /** Safe WebGPU detection: false in Node, insecure contexts or without an adapter. */
-  async hasWebGPU() {
-    if (this._webgpu !== null) return this._webgpu;
+  /**
+   * Safe WebGPU detection: false in Node, insecure contexts or without an
+   * adapter. Memoized; `{ fresh: true }` probes requestAdapter() again (after
+   * the user enabled WebGPU, or a device loss).
+   */
+  async hasWebGPU({ fresh = false } = {}) {
+    if (this._webgpu !== null && !fresh) return this._webgpu;
     try {
       const gpu = globalThis.navigator && globalThis.navigator.gpu;
       this._webgpu = !!(gpu && (await gpu.requestAdapter()));
@@ -677,7 +791,14 @@ export class GenUIEngine extends BaseTarget {
       const appConfig = await step(() => this.appConfigFor());
       if (!alive()) throw cancelled();
       const configHash = this.configHashFor(id);
-      const onProgress = (report) => { if (alive()) this.progress(report); };
+      // Every progress report restarts the load timeout: a slow download that
+      // keeps moving never times out, a stuck one does after loadTimeoutMs.
+      let poke = null;
+      const onProgress = (report) => {
+        if (poke) poke();
+        if (alive()) this.progress(report);
+      };
+      const stallStep = (fn) => guard(withStallTimeout((p) => { poke = p; return fn(); }, loadTimeoutMs, "model load"));
 
       const order = [];
       if (this.options.preferSharedWorker && (custom || typeof SharedWorker !== "undefined")) order.push("shared-worker");
@@ -688,7 +809,7 @@ export class GenUIEngine extends BaseTarget {
         const backend = this.makeBackend(kind);
         this._pendingBackend = backend;
         try {
-          await step(() => backend.load(id, appConfig, onProgress));
+          await stallStep(() => backend.load(id, appConfig, onProgress));
         } catch (err) {
           lastErr = err;
           safeDispose(backend);
@@ -696,6 +817,7 @@ export class GenUIEngine extends BaseTarget {
           if (custom) break;
           continue;
         } finally {
+          poke = null;
           if (this._pendingBackend === backend) this._pendingBackend = null;
         }
         if (!alive()) {
@@ -777,7 +899,11 @@ export class GenUIEngine extends BaseTarget {
       max_tokens: 512,
       extra_body: { enable_thinking: false },
     };
-    return withTimeout(Promise.resolve().then(() => ctx.backend.complete(request)), this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS, "no answer");
+    const timeoutMs = this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    if (ctx.backend.reportsQueueStart === true) {
+      return completeQueued(ctx.backend, request, timeoutMs, this.options.queueTimeoutMs ?? DEFAULT_QUEUE_TIMEOUT_MS);
+    }
+    return withTimeout(Promise.resolve().then(() => ctx.backend.complete(request)), timeoutMs, "no answer");
   }
 
   async _askModel({ desc, rows, hint, policy, registry, schemaMode }) {
@@ -824,11 +950,13 @@ export class GenUIEngine extends BaseTarget {
     const raw = reply && reply.choices ? reply.choices[0].message.content : reply;
     let spec = parseSpec(raw);
     if (mode === "positional" && typeof core.decodePositional === "function") spec = core.decodePositional(spec, desc);
+    const decoded = spec;
     spec = core.tidy(spec, desc, rows, policy, { registry });
     const u = (reply && reply.usage) || {};
     const tps = u.extra && u.extra.decode_tokens_per_s;
     return {
       spec,
+      decoded,
       ms,
       tokens: u.completion_tokens,
       promptTokens: u.prompt_tokens,
@@ -849,12 +977,13 @@ export class GenUIEngine extends BaseTarget {
     return { policy: p, registry: registry || this.options.registry || null };
   }
 
-  _keyBase(core, { desc, hint, policy, registry }) {
+  _keyBase(core, { desc, rows, hint, policy, registry }) {
     return {
       schemaSig: core.schemaSignature(desc),
       policyHash: policy ? core.hashPolicy(policy) : "auto",
       hint,
-      registryKey: registryKey(registry),
+      // Registered components plus the ones eligible for this data.
+      registryKey: registryKey(registry, desc, rows),
       namespace: this.namespace,
     };
   }
@@ -869,7 +998,7 @@ export class GenUIEngine extends BaseTarget {
     rows = Array.isArray(rows) ? rows : [];
     const mode = this.resolveSchemaMode(modelId, schemaMode);
     const key = this.cache.makeKey({
-      ...this._keyBase(core, { desc, hint, policy, registry }),
+      ...this._keyBase(core, { desc, rows, hint, policy, registry }),
       modelId,
       modelConfigHash: this.ready ? this.modelConfigHash : this.configHashFor(modelId),
       schemaMode: mode,
@@ -888,12 +1017,15 @@ export class GenUIEngine extends BaseTarget {
 
   /**
    * Generate a MiniUI spec for prepared data. `policy` and `registry` default
-   * to the engine's `contract` and `registry` options.
+   * to the engine's `contract` and `registry` options. `cache: "reload"` (or
+   * `bypassCache: true`) skips the cached answer, asks the model (or remote)
+   * again and overwrites the cache entry.
    * @returns {Promise<{spec, source, cached, ms, tokens?, promptTokens?, tps?, schemaMode?, error?}>}
    */
-  async generate({ desc, rows, hint = "", policy = null, registry = null, schemaMode } = {}) {
+  async generate({ desc, rows, hint = "", policy = null, registry = null, schemaMode, cache: cacheMode, bypassCache = false } = {}) {
     if (!Array.isArray(desc) || !desc.length) throw new TypeError("generate() needs a non-empty desc (from prepare())");
     rows = Array.isArray(rows) ? rows : [];
+    const reload = bypassCache === true || cacheMode === "reload";
     const core = await this.core();
     ({ policy, registry } = this._defaults(core, policy, registry));
     // If a model load/switch is in flight, wait for it so cache lookup and
@@ -903,10 +1035,11 @@ export class GenUIEngine extends BaseTarget {
     }
     const modelId = this.ready ? this.modelId : (this.options.model || null);
     const mode = this.resolveSchemaMode(modelId, schemaMode);
-    const base = this._keyBase(core, { desc, hint, policy, registry });
+    // Includes the custom components eligible for these rows (registryKey).
+    const base = this._keyBase(core, { desc, rows, hint, policy, registry });
 
-    // 1. Cache.
-    if (this.cache && modelId) {
+    // 1. Cache (skipped on reload).
+    if (this.cache && modelId && !reload) {
       const key = this.cache.makeKey({
         ...base,
         modelId,
@@ -926,54 +1059,64 @@ export class GenUIEngine extends BaseTarget {
       }
     }
 
-    // 2. The WebGPU model. Identical concurrent requests on one model share one answer.
+    // 2. The WebGPU model. Identical concurrent requests on one model share one
+    // completion; every caller finalizes it against its own rows and registry.
     if (this.ready) {
-      const flightKey = JSON.stringify([this._epoch, modelId, this.modelConfigHash, mode, base]);
-      if (this._inflight.has(flightKey)) return this._inflight.get(flightKey);
-      const task = (async () => {
-        try {
-          const r = await this._askModel({ desc, rows, hint, policy, registry, schemaMode });
-          const { ctx } = r;
-          // Labelled and cached strictly under the model that answered.
-          const result = {
-            spec: r.spec,
-            ms: r.ms,
-            tokens: r.tokens,
-            promptTokens: r.promptTokens,
-            tps: r.tps,
-            source: ctx.modelId,
-            cached: false,
-            schemaMode: r.schemaMode,
-          };
-          if (this.cache) {
-            const key = this.cache.makeKey({ ...base, modelId: ctx.modelId, modelConfigHash: ctx.modelConfigHash, schemaMode: r.schemaMode });
-            await this.cache
-              .set(key, { spec: r.spec, source: ctx.modelId, modelConfigHash: ctx.modelConfigHash, schemaMode: r.schemaMode, tokens: r.tokens, tps: r.tps })
-              .catch(() => {});
+      const flightKey = JSON.stringify([this._epoch, modelId, this.modelConfigHash, mode, base, reload ? "reload" : ""]);
+      let task = this._inflight.get(flightKey);
+      const owner = !task;
+      if (owner) {
+        task = (async () => {
+          try {
+            const r = await this._askModel({ desc, rows, hint, policy, registry, schemaMode });
+            const { ctx } = r;
+            // Cached strictly under the model that answered (a reload overwrites).
+            if (this.cache) {
+              const key = this.cache.makeKey({ ...base, modelId: ctx.modelId, modelConfigHash: ctx.modelConfigHash, schemaMode: r.schemaMode });
+              await this.cache
+                .set(key, { spec: r.spec, source: ctx.modelId, modelConfigHash: ctx.modelConfigHash, schemaMode: r.schemaMode, tokens: r.tokens, tps: r.tps })
+                .catch(() => {});
+            }
+            return { ok: true, r };
+          } catch (err) {
+            this.emit("error", { error: messageOf(err) });
+            return { ok: false, err };
+          } finally {
+            if (this._inflight.get(flightKey) === task) this._inflight.delete(flightKey);
           }
-          return this.finish(result);
-        } catch (err) {
-          this.emit("error", { error: messageOf(err) });
-          if (this.hasRemoteFallback) return this._remote(core, { desc, rows, hint, policy, registry, base, error: err });
-          return this.finish(this.rules(core, desc, rows, policy, registry, { error: messageOf(err) }));
-        } finally {
-          if (this._inflight.get(flightKey) === task) this._inflight.delete(flightKey);
-        }
-      })();
-      this._inflight.set(flightKey, task);
-      return task;
+        })();
+        this._inflight.set(flightKey, task);
+      }
+      const out = await task;
+      if (out.ok) {
+        const { r } = out;
+        return this.finish({
+          // The owner's spec was tidied for its own data; a joiner re-finalizes
+          // the shared answer, so one caller's `when` never leaks into another.
+          spec: owner ? r.spec : core.tidy(r.decoded, desc, rows, policy, { registry }),
+          ms: r.ms,
+          tokens: r.tokens,
+          promptTokens: r.promptTokens,
+          tps: r.tps,
+          source: r.ctx.modelId,
+          cached: false,
+          schemaMode: r.schemaMode,
+        });
+      }
+      if (this.hasRemoteFallback) return this._remote(core, { desc, rows, hint, policy, registry, base, reload, error: out.err });
+      return this.finish(this.rules(core, desc, rows, policy, registry, { error: messageOf(out.err) }));
     }
 
     // 3. Remote fallback, 4. rules.
-    if (this.hasRemoteFallback) return this._remote(core, { desc, rows, hint, policy, registry, base });
+    if (this.hasRemoteFallback) return this._remote(core, { desc, rows, hint, policy, registry, base, reload });
     return this.finish(this.rules(core, desc, rows, policy, registry));
   }
 
-  async _remote(core, { desc, rows, hint, policy, registry, base, error }) {
+  async _remote(core, { desc, rows, hint, policy, registry, base, reload = false, error }) {
     const fallback = this.options.remoteFallback;
     const remoteId = this.remoteCacheId;
     const key = this.cache ? this.cache.makeKey({ ...base, schemaMode: "exact", modelId: remoteId }) : null;
-    if (key) {
+    if (key && !reload) {
       const hit = await this.cache.get(key).catch(() => undefined);
       if (hit && hit.spec) {
         return this.finish({ spec: core.tidy(hit.spec, desc, rows, policy, { registry }), source: "cache", model: "remote", cached: true, ms: 0 });

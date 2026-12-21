@@ -277,6 +277,335 @@ suite("hypermedia crosslinks", () => {
   });
 });
 
+// ---- round 2: numeric coercion, loose JSON, host field semantics, link templates ------
+
+suite("numeric coercion (P0)", () => {
+  test("parseNumericText: leading zeros, precision and comma grouping", () => {
+    const n = core.parseNumericText;
+    for (const s of ["0007", "02139", "+0123", "00.5", "-007"]) assert.equal(n(s), null, s);
+    for (const s of ["9007199254740993", "1234567890123456", "12345678901234567890"]) assert.equal(n(s), null, s);
+    for (const s of ["12,34", "1,23,456", "1,2345", ",123", "123,", "+3", ".5", "1e400", "abc", ""]) assert.equal(n(s), null, s);
+    assert.equal(n("0"), 0);
+    assert.ok(Object.is(n("-0"), -0));
+    assert.equal(n("0.5"), 0.5);
+    assert.equal(n("-0.5"), -0.5);
+    assert.equal(n(" 4.5 "), 4.5);
+    assert.equal(n("1,358"), 1358);
+    assert.equal(n("-1,234,567.25"), -1234567.25);
+    assert.equal(n("2.5e3"), 2500);
+    assert.equal(n("1E-2"), 0.01);
+    assert.equal(n("900719925474099"), 900719925474099);
+    assert.equal(n(42), null, "only strings");
+  });
+
+  test("zero-padded ids and zip codes stay text, for the whole column", () => {
+    const { rows, desc } = prep([
+      { zip: "02139", code: "0007", n: "1" },
+      { zip: "10001", code: "0042", n: "2" },
+      { zip: "94105", code: "0100", n: "3" },
+    ]);
+    assert.deepEqual(rows.map((r) => r.zip), ["02139", "10001", "94105"]);
+    assert.deepEqual(rows.map((r) => r.code), ["0007", "0042", "0100"]);
+    assert.deepEqual(rows.map((r) => r.n), [1, 2, 3]);
+    assert.equal(desc.find((d) => d.key === "zip").kind, "short text");
+  });
+
+  test("integers past 2^53 stay text (no silent precision loss)", () => {
+    const { rows } = prep([{ id: "9007199254740993" }, { id: "9007199254740995" }, { id: "12" }]);
+    assert.deepEqual(rows.map((r) => r.id), ["9007199254740993", "9007199254740995", "12"]);
+  });
+
+  test("malformed thousands separators are not numbers", () => {
+    const { rows } = prep([{ v: "12,34" }, { v: "5,6" }, { v: "1,2" }]);
+    assert.deepEqual(rows.map((r) => r.v), ["12,34", "5,6", "1,2"]);
+    const ok = prep([{ v: "1,204" }, { v: "87" }, { v: "3,001" }]);
+    assert.deepEqual(ok.rows.map((r) => r.v), [1204, 87, 3001]);
+  });
+
+  test('"0", "-0", "0.5", "-0.5" still read as numbers', () => {
+    const { rows } = prep([{ v: "0" }, { v: "-0" }, { v: "0.5" }, { v: "-0.5" }]);
+    assert.deepEqual(rows.map((r) => r.v), [0, -0, 0.5, -0.5]);
+  });
+
+  test("host field options keep a numeric-looking column as text", () => {
+    const data = [{ a: "1", b: "2", c: "3", d: "4" }, { a: "5", b: "6", c: "7", d: "8" }];
+    const { rows, desc } = prepare(structuredClone(data), {
+      fields: { a: { kind: "short text" }, b: { type: "string" }, c: { format: "id" } },
+    });
+    assert.deepEqual(rows.map((r) => [r.a, r.b, r.c, r.d]), [["1", "2", "3", 4], ["5", "6", "7", 8]]);
+    assert.equal(desc.find((d) => d.key === "a").kind, "short text");
+    assert.equal(desc.find((d) => d.key === "d").kind, "number");
+  });
+});
+
+suite("loose JSON tokenizer (P0)", () => {
+  test("words, URLs and apostrophes inside double-quoted strings survive", () => {
+    const loose = `[
+      { title: "True Detective", answer: "None of the above", site: "https://example.com", note: "don't", ok: True, },
+      { title: "NaN // not a comment", answer: "False start", site: "http://x.example/a,]", note: "it's, fine", ok: False, /* c */ },
+    ]`;
+    const { rows, fixes } = prep(loose);
+    assert.ok(fixes.some((f) => /loose JSON/.test(f)));
+    assert.deepEqual(rows[0], { title: "True Detective", answer: "None of the above", site: "https://example.com", note: "don't", ok: true });
+    assert.deepEqual(rows[1], { title: "NaN // not a comment", answer: "False start", site: "http://x.example/a,]", note: "it's, fine", ok: false });
+  });
+
+  test("single-quoted strings: escaped quotes, embedded double quotes, Python dicts", () => {
+    const py = `[{'name': 'O\\'Brien', 'quote': 'say "hi"', 'n': None, 'flag': True, 'unknown_key': undefined}, {'name': 'Kim', 'quote': 'x', 'n': 1, 'flag': False, 'unknown_key': 2}]`;
+    const v = JSON.parse(core.repairLooseJson(py));
+    assert.deepEqual(v[0], { name: "O'Brien", quote: 'say "hi"', n: null, flag: true, unknown_key: null });
+    assert.equal(v[1].flag, false);
+  });
+
+  test("comments, unquoted and numeric keys, trailing commas only outside strings", () => {
+    const src = `{
+      // header comment with "quotes" and 'apostrophes'
+      count: 2, /* block, with, commas, ] */
+      1: 'one',
+      items: [ { url: "https://a.example/x//y", t: "a, ]" }, ],
+    }`;
+    assert.deepEqual(JSON.parse(core.repairLooseJson(src)), {
+      count: 2, 1: "one", items: [{ url: "https://a.example/x//y", t: "a, ]" }],
+    });
+  });
+
+  test("strict JSON text is unchanged by the repair", () => {
+    const strict = JSON.stringify(BUGS);
+    assert.equal(core.repairLooseJson(strict), strict);
+  });
+});
+
+suite("prepare(input, options) (host field semantics)", () => {
+  test("zero-arg prepare stays backwards compatible; options are opt-in", () => {
+    const a = prep(BUGS), b = prepare(structuredClone(BUGS), {});
+    assert.deepEqual(a.rows, b.rows);
+    assert.deepEqual(a.desc, b.desc);
+    assert.deepEqual(a.fixes, b.fixes);
+    assert.equal(typeof a.formats, "object");
+  });
+
+  test("nullish: default placeholders, custom list, [] disables (NA = Namibia)", () => {
+    const data = [{ country: "NA", n: "unknown" }, { country: "JP", n: "2" }];
+    assert.equal(prepare(structuredClone(data)).rows[0].country, null);
+    const off = prepare(structuredClone(data), { nullish: [] });
+    assert.equal(off.rows[0].country, "NA");
+    assert.equal(off.rows[0].n, "unknown");
+    const custom = prepare(structuredClone(data), { nullish: ["UNKNOWN"] });
+    assert.equal(custom.rows[0].country, "NA");
+    assert.equal(custom.rows[0].n, null);
+  });
+
+  test("sensitive fields never reach the prompt; hidden fields are not shown to the model", () => {
+    const data = [
+      { name: "Ada", email: "ada@example.com", ssn: "123-45-6789", score: 3 },
+      { name: "Bob", email: "bob@example.com", ssn: "987-65-4321", score: 4 },
+    ];
+    const { desc, rows } = prepare(structuredClone(data), { fields: { email: { sensitive: true }, ssn: { hidden: true } } });
+    assert.equal(desc.find((d) => d.key === "email").sample, "(redacted)");
+    assert.equal(desc.find((d) => d.key === "ssn"), undefined);
+    assert.equal(rows[0].ssn, "123-45-6789", "rows keep the value for rendering");
+    const text = JSON.stringify(prompt(desc, rows, "", null, { schemaMode: "exact" }));
+    assert.doesNotMatch(text, /ada@example\.com|bob@example|123-45-6789/);
+  });
+
+  test("priority boosts a field into the 16 model slots, even when sparse", () => {
+    const row = (i) => Object.fromEntries(Array.from({ length: 20 }, (_, k) => [`f${k}`, `v${i}-${k}`]));
+    const data = Array.from({ length: 4 }, (_, i) => row(i));
+    data[0].rare = "only here";
+    const plain = prepare(structuredClone(data));
+    assert.equal(plain.desc.length, 16);
+    assert.ok(!plain.desc.some((d) => d.key === "f19"));
+    assert.ok(!plain.desc.some((d) => d.key === "rare"));
+    const boosted = prepare(structuredClone(data), { fields: { f19: { priority: 5 }, rare: { priority: 1 } } });
+    assert.equal(boosted.desc.length, 16);
+    assert.ok(boosted.desc.some((d) => d.key === "f19"));
+    assert.ok(boosted.desc.some((d) => d.key === "rare"));
+    const order = boosted.desc.map((d) => d.key);
+    assert.deepEqual(order, [...order].sort((a, b) => boosted.desc.indexOf(boosted.desc.find((d) => d.key === a)) - boosted.desc.indexOf(boosted.desc.find((d) => d.key === b))));
+    assert.ok(order.indexOf("f19") > order.indexOf("f0"), "slots keep the data's field order");
+  });
+
+  test("kind overrides the inferred kind", () => {
+    const { desc } = prepare([{ a: "2026-01-01", b: "x" }, { a: "2026-01-02", b: "y" }], { fields: { a: { kind: "short text" }, b: { kind: "bogus" } } });
+    assert.equal(desc.find((d) => d.key === "a").kind, "short text");
+    assert.equal(desc.find((d) => d.key === "b").kind, "short text");
+  });
+
+  test("foreign-key link templates (object form) feed rowLinks", () => {
+    const { rows, fixes } = prepare([
+      { title: "Post A", author_id: 7, org_id: "acme corp" },
+      { title: "Post B", author_id: null, org_id: "a/b?c" },
+    ], {
+      links: { author_id: "/api/users/{value}", org_id: "https://api.example.com/orgs/{value}" },
+      baseUrl: "https://app.example/base/",
+      fields: { author_id: { label: "Author" } },
+    });
+    const l0 = rowLinks(rows[0]);
+    assert.equal(l0.author_id.url, "https://app.example/api/users/7");
+    assert.equal(l0.author_id.label, "Author");
+    assert.equal(l0.author_id.type, "single");
+    assert.equal(l0.org_id.url, "https://api.example.com/orgs/acme%20corp");
+    const l1 = rowLinks(rows[1]);
+    assert.equal(l1.author_id, undefined, "null values get no link");
+    assert.equal(l1.org_id.url, "https://api.example.com/orgs/a%2Fb%3Fc", "values are URL-encoded");
+    assert.ok(fixes.some((f) => /link templates/.test(f)));
+    assert.deepEqual(Object.keys(rows[0]), ["title", "author_id", "org_id"], "row shape unchanged");
+  });
+
+  test("link templates (string form), relative templates without a base, unsafe protocols", () => {
+    const { rows } = prepare([{ author_id: 3, org_id: 9, evil: "x", rel: 1 }], {
+      links: "author_id:/api/users/{value}; org_id:https://api.example.com/orgs/{value}\nevil:javascript:alert({value})",
+      baseUrl: "https://app.example",
+    });
+    const l = rowLinks(rows[0]);
+    assert.equal(l.author_id.url, "https://app.example/api/users/3");
+    assert.equal(l.org_id.url, "https://api.example.com/orgs/9");
+    assert.equal(l.evil, undefined);
+    const noBase = prepare([{ rel: 1 }], { links: { rel: "/x/{value}" } });
+    assert.equal(rowLinks(noBase.rows[0]), null, "relative template without a base: no link");
+    assert.equal(core.fillLinkTemplate("data:text/html,{value}", "x", "https://a.example"), null);
+    assert.equal(core.fillLinkTemplate("/u/{value}", "a b", "https://a.example/"), "https://a.example/u/a%20b");
+    assert.equal(core.fillLinkTemplate("/u/{value}", { x: 1 }, "https://a.example/"), null);
+  });
+
+  test("templates merge with links found by flatten()", () => {
+    const { rows } = prepare([{ name: "Luke", homeworld: "https://swapi.dev/api/planets/1/", species_id: 1 }], {
+      links: { species_id: "https://swapi.dev/api/species/{value}/" },
+    });
+    const l = rowLinks(rows[0]);
+    assert.equal(l.homeworld.url, "https://swapi.dev/api/planets/1/");
+    assert.equal(l.species_id.url, "https://swapi.dev/api/species/1/");
+    assert.equal(l.species_id.template, true);
+  });
+});
+
+suite("inferFieldFormat / inferFormats", () => {
+  const f = core.inferFieldFormat;
+  test("detects each format from key and values", () => {
+    assert.equal(f("year", [1999, 2004]), "year");
+    assert.equal(f("founded", ["1886", "1902"]), "year");
+    assert.equal(f("release_year", [1750]), null, "out of range");
+    assert.equal(f("released", ["1977-05-25", "1980-05-21"]), "datetime");
+    assert.equal(f("id", [1, 2]), "id");
+    assert.equal(f("author_id", [1, 2]), "id");
+    assert.equal(f("properties.uid", ["1"]), "id");
+    assert.equal(f("zip", ["02139"]), "id");
+    assert.equal(f("postal_code", ["x"]), "id");
+    assert.equal(f("phone", ["555"]), "id");
+    assert.equal(f("isbn", ["978"]), "id");
+    assert.equal(f("sku", ["A1"]), "id");
+    assert.equal(f("episode_id", [4]), "id");
+    assert.equal(f("price", [9.99, 12]), "currency");
+    assert.equal(f("unit_price_usd", [1]), "currency");
+    assert.equal(f("budget", ["1,200"]), "currency");
+    assert.equal(f("costume", [1]), null);
+    assert.equal(f("win_rate", [0.5]), "percent");
+    assert.equal(f("pct", [12]), "percent");
+    assert.equal(f("probability", [0.1]), "percent");
+    assert.equal(f("size_bytes", [1024]), "bytes");
+    assert.equal(f("bytes", [1]), "bytes");
+    assert.equal(f("memory_bytes", [1]), "bytes");
+    assert.equal(f("duration", [12]), "duration");
+    assert.equal(f("runtime", [142]), "duration");
+    assert.equal(f("latency_ms", [12]), "duration");
+    assert.equal(f("elapsed", [1]), "duration");
+    assert.equal(f("duration", ["PT2H10M"]), "duration");
+    assert.equal(f("submitted", ["2026-11-28", "2026-11-29T10:00:00Z"]), "datetime");
+    assert.equal(f("title", ["x"]), null);
+    assert.equal(f("price", ["n/a text", "free"]), null, "non-numeric values");
+    assert.equal(f("price", []), null);
+  });
+
+  test("inferFormats applies host overrides and never alters desc or the schema signature", () => {
+    const data = [{ id: "a", price: 3, when: "2026-01-01", note: "x" }, { id: "b", price: 4, when: "2026-01-02", note: "y" }];
+    assert.deepEqual(core.inferFormats(data), { id: "id", price: "currency", when: "datetime" });
+    assert.deepEqual(core.inferFormats(data, { note: { format: "email" }, price: { format: "number" } }), { id: "id", price: "number", when: "datetime", note: "email" });
+    const plain = prepare(structuredClone(data));
+    const fmt = prepare(structuredClone(data), { fields: { note: { format: "email" } } });
+    assert.deepEqual(plain.formats, { id: "id", price: "currency", when: "datetime" });
+    assert.equal(fmt.formats.note, "email");
+    assert.deepEqual(fmt.desc, plain.desc);
+    assert.equal(schemaSignature(fmt.desc), schemaSignature(plain.desc));
+    for (const d of plain.desc) assert.deepEqual(Object.keys(d), ["key", "kind", "distinct", "filled", "sample"]);
+  });
+});
+
+suite("resolveCrosslink: envelopes and safe fetch defaults (P1)", () => {
+  const json = (v, url) => ({ ok: true, status: 200, url, headers: new Headers({ "content-type": "application/json" }), text: async () => JSON.stringify(v) });
+  function api(routes) {
+    const calls = [];
+    const fetch = async (url, init) => {
+      calls.push({ url, init });
+      const v = routes[url];
+      if (v === undefined) return { ok: false, status: 404, headers: new Headers(), text: async () => "" };
+      return typeof v === "function" ? v(url) : json(v, url);
+    };
+    return { fetch, calls };
+  }
+
+  test("multi-link collection envelopes are unwrapped into their records", async () => {
+    const { fetch } = api({
+      "https://a.example/p1": { count: 2, next: null, results: [{ name: "A" }, { name: "B" }] },
+      "https://a.example/p2": { data: [{ name: "C" }] },
+      "https://a.example/p3": { message: "ok", result: { uid: "9", properties: { name: "D" } } },
+      "https://a.example/p4": [{ name: "E" }, { name: "F" }],
+    });
+    const r = await resolveCrosslink({ urls: ["https://a.example/p1", "https://a.example/p2", "https://a.example/p3", "https://a.example/p4"] }, { fetch });
+    assert.equal(r.kind, "data");
+    assert.deepEqual(r.data.map((x) => x.name), ["A", "B", "C", "D", "E", "F"]);
+    assert.equal(r.fetched, 6, "records");
+    assert.equal(r.fetchedUrls, 4, "URLs that answered");
+    assert.equal(r.total, 4);
+    const { rows } = prepare(r.data);
+    assert.equal(rows.length, 6, "never one row per envelope");
+  });
+
+  test("a single collection URL gives its records too", async () => {
+    const { fetch } = api({ "https://a.example/list": { items: [{ id: 1 }, { id: 2 }], page: 1 } });
+    const r = await resolveCrosslink("https://a.example/list", { fetch });
+    assert.deepEqual(r.data, [{ id: 1 }, { id: 2 }]);
+    assert.equal(r.fetched, 2);
+    assert.equal(r.fetchedUrls, 1);
+  });
+
+  test('credentials default to "omit" and can be overridden', async () => {
+    const { fetch, calls } = api({ "https://a.example/1": { id: 1 } });
+    await resolveCrosslink("https://a.example/1", { fetch });
+    assert.equal(calls[0].init.credentials, "omit");
+    await resolveCrosslink("https://a.example/1", { fetch, credentials: "include" });
+    assert.equal(calls[1].init.credentials, "include");
+  });
+
+  test("allowOrigins and allowUrl reject URLs before fetching", async () => {
+    const { fetch, calls } = api({ "https://www.swapi.tech/api/people/1": { name: "Luke" }, "https://evil.example/x": { name: "X" } });
+    const r = await resolveCrosslink(["https://www.swapi.tech/api/people/1", "https://evil.example/x"], { fetch, allowOrigins: ["https://www.swapi.tech/"] });
+    assert.deepEqual(r.data.map((x) => x.name), ["Luke"]);
+    assert.ok(!calls.some((c) => c.url.startsWith("https://evil.example")), "never fetched");
+    assert.equal(r.errors.length, 1);
+    assert.match(r.errors[0].error, /not an allowed origin/);
+    await assert.rejects(() => resolveCrosslink("https://evil.example/x", { fetch, allowOrigins: ["https://www.swapi.tech"] }), /No allowed URLs/);
+    await assert.rejects(() => resolveCrosslink("https://www.swapi.tech/api/people/1", { fetch, allowUrl: (u) => u.pathname.startsWith("/api/films") }), /No allowed URLs/);
+    await assert.rejects(() => resolveCrosslink("https://www.swapi.tech/api/people/1", { fetch, allowUrl: () => { throw new Error("bug"); } }), /No allowed URLs/);
+    const ok = await resolveCrosslink("https://www.swapi.tech/api/people/1", { fetch, allowUrl: (u) => u instanceof URL && u.hostname === "www.swapi.tech" });
+    assert.equal(ok.data[0].name, "Luke");
+  });
+
+  test("a redirect may not leave the allowed origins", async () => {
+    const { fetch } = api({ "https://a.example/r": () => json({ name: "moved" }, "https://evil.example/landing") });
+    await assert.rejects(() => resolveCrosslink("https://a.example/r", { fetch, allowOrigins: ["https://a.example"] }), /disallowed/);
+  });
+
+  test("baseUrl resolves relative URLs; the result must still be http(s)", async () => {
+    const { fetch, calls } = api({ "https://api.example/users/7": { name: "Ada" } });
+    const r = await resolveCrosslink("/users/7", { fetch, baseUrl: "https://api.example/v1/" });
+    assert.equal(r.data[0].name, "Ada");
+    assert.equal(calls[0].url, "https://api.example/users/7");
+    await assert.rejects(() => resolveCrosslink("/users/7", { fetch }), /No valid http/);
+    await assert.rejects(() => resolveCrosslink("javascript:alert(1)", { fetch, baseUrl: "https://api.example/" }), /No valid http/);
+    await assert.rejects(() => resolveCrosslink("/x", { fetch, baseUrl: "file:///etc/" }), /No valid http/);
+  });
+});
+
 suite("schemaSignature", () => {
   test("deterministic and value-independent", () => {
     const a = prep(BUGS).desc;
@@ -1049,9 +1378,25 @@ const opts: RenderOptions = { actions: [{ id: "open", label: "Open", onClick: (r
 const links = core.rowLinks(rows[0]);
 const resolved = core.resolveCrosslink("https://example.com/api/1");
 void [links, resolved];
+const prepared = core.prepare("[]", {
+  nullish: [], baseUrl: "https://x.example/",
+  fields: { a: { sensitive: true, hidden: false, priority: 2, kind: "short text", format: "id", label: "A", type: "string" } },
+  links: { a: "/u/{value}" },
+});
+const fmts: Record<string, string> = prepared.formats;
+const fmt: core.FieldFormat | null = core.inferFieldFormat("price", [1]);
+const tmpl: string | null = core.fillLinkTemplate("/u/{value}", 1, "https://x.example");
+const rc = core.resolveCrosslink(["/a"], { baseUrl: "https://x.example", allowOrigins: ["https://x.example"], allowUrl: (u: URL) => u.protocol === "https:", credentials: "omit" });
+rc.then((r) => { const n: number = r.fetchedUrls; void n; });
+const num: number | null = core.parseNumericText("1,204");
+void [fmts, fmt, tmpl, num, core.inferFormats([], { a: { format: "id" } }), core.repairLooseJson("{}"), core.prepare("[]", { links: "a:/u/{value}" })];
 async function engine() {
   const e = new GenUIEngine({ cache: new SpecCache({ memoryOnly: true }) });
   const ok: boolean = await e.hasWebGPU();
+  const fresh: boolean = await e.hasWebGPU({ fresh: true });
+  const again: GenerateResult = await e.generate({ desc, rows, cache: "reload" });
+  const again2: GenerateResult = await e.generate({ desc, bypassCache: true });
+  void [fresh, again, again2, createEngine({ queueTimeoutMs: 60_000, loadTimeoutMs: 1 })];
   const st: EngineStatus = await e.load();
   const r: GenerateResult = await e.generate({ desc, rows });
   const peek: GenerateResult | null = await e.peekCache({ desc });

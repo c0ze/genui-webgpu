@@ -21,11 +21,54 @@ export interface FieldDesc {
 
 export type Row = Record<string, unknown>;
 
+/** Display formats inferFieldFormat() can detect (hosts may set any string via `fields[k].format`). */
+export type FieldFormat = "year" | "id" | "currency" | "percent" | "bytes" | "duration" | "datetime";
+
+/** Host-defined semantics for one field (prepare({ fields })). */
+export interface FieldOptions {
+  /** Display label (link labels; components may use it as a header). */
+  label?: string;
+  /** Overrides the inferred kind; "short text"/"long text" also stop numeric coercion. */
+  kind?: FieldKind;
+  /** Display format; "id" stops numeric coercion. */
+  format?: FieldFormat | (string & {});
+  /** "string" stops numeric coercion. */
+  type?: "string" | (string & {});
+  /** Never shown to the model (omitted by forModel()). */
+  hidden?: boolean;
+  /** The sample value in desc becomes "(redacted)", so it never reaches a prompt. */
+  sensitive?: boolean;
+  /** Higher = preferred for the model's 16 field slots (kept even when sparse). */
+  priority?: number;
+}
+
+export type FieldOptionsMap = Record<string, FieldOptions>;
+
+/** Foreign-key link templates: { author_id: "/api/users/{value}" } or "author_id:/api/users/{value}; org_id:https://…/{value}". */
+export type LinkTemplates = Record<string, string> | string;
+
+export interface PrepareOptions {
+  /** Placeholder strings read as empty (default "unknown", "n/a", "na", "none", …); [] disables. */
+  nullish?: Iterable<string> | null;
+  fields?: FieldOptionsMap;
+  /** `{value}` is replaced with encodeURIComponent(value); only http(s) results are kept. */
+  links?: LinkTemplates;
+  /** Base URL for relative link templates (default: location.href where available). */
+  baseUrl?: string | URL;
+}
+
+export interface NormalizeOptions {
+  fields?: FieldOptionsMap;
+  nullish?: Iterable<string> | null;
+}
+
 export interface Prepared {
   rows: Row[];
   desc: FieldDesc[];
   /** What the cleaning step repaired, in plain words. */
   fixes: string[];
+  /** Display formats per column (never part of desc, the prompt or the schema signature). */
+  formats: Record<string, FieldFormat | (string & {})>;
 }
 
 export interface CrosslinkItem {
@@ -43,6 +86,8 @@ export interface Crosslink {
   relation?: string;
   pairedWith?: string;
   selfLink?: boolean;
+  /** Built from a prepare({ links }) foreign-key template. */
+  template?: boolean;
 }
 
 /** Detail emitted when a user clicks a hypermedia crosslink (onNavigate / genui:navigate). */
@@ -68,6 +113,14 @@ export interface ResolveCrosslinkOptions {
   signal?: AbortSignal;
   /** Optional Map-like cache keyed by URL. */
   cache?: { has(k: string): boolean; get(k: string): unknown; set(k: string, v: unknown): unknown };
+  /** fetch() credentials mode (default "omit"). */
+  credentials?: "omit" | "same-origin" | "include";
+  /** Resolves relative URLs; the result must still be http(s). */
+  baseUrl?: string | URL;
+  /** Only these origins are fetched, e.g. ["https://www.swapi.tech"]. */
+  allowOrigins?: string[];
+  /** Only URLs this predicate accepts are fetched. */
+  allowUrl?: (url: URL) => boolean;
 }
 
 export type CrosslinkResult =
@@ -75,7 +128,10 @@ export type CrosslinkResult =
       kind: "data";
       data: unknown;
       urls: string[];
+      /** Records extracted from the responses. */
       fetched: number;
+      /** URLs that answered. */
+      fetchedUrls: number;
       total: number;
       truncated: boolean;
       errors: Array<{ url: string; error: string }>;
@@ -85,7 +141,10 @@ export type CrosslinkResult =
       url: string;
       contentType: string;
       urls: string[];
+      /** Records extracted from the responses. */
       fetched: number;
+      /** URLs that answered. */
+      fetchedUrls: number;
       total: number;
       truncated: boolean;
       errors: Array<{ url: string; error: string }>;
@@ -94,7 +153,17 @@ export type CrosslinkResult =
 export function parseLoose(text: string, fixes: string[]): unknown;
 export function findRows(data: unknown, fixes: string[]): Row[];
 export function flatten(row: Row): Row;
-export function normalize(rows: Row[], fixes: string[]): Row[];
+export function normalize(rows: Row[], fixes: string[], options?: NormalizeOptions): Row[];
+/** Loose JSON (comments, single quotes, unquoted keys, Python literals, trailing commas) → JSON text; strings untouched. */
+export function repairLooseJson(text: string): string;
+/** The number a string reads as, or null (leading zeros, > 2^53 integers and bad comma grouping stay text). */
+export function parseNumericText(text: unknown): number | null;
+/** A display format for a column from its key and values. */
+export function inferFieldFormat(key: string, values: unknown[]): FieldFormat | null;
+/** Display formats for every column with one; `fields[k].format` overrides win. */
+export function inferFormats(rows: Row[], fieldOverrides?: FieldOptionsMap): Record<string, FieldFormat | (string & {})>;
+/** Fill a `{value}` link template; null unless the result is an absolute http(s) URL. */
+export function fillLinkTemplate(template: string, value: unknown, baseUrl?: string | URL): string | null;
 export function isImage(v: unknown): boolean;
 export function isDate(v: unknown): boolean;
 export function isLinkUrl(v: unknown): boolean;
@@ -105,9 +174,9 @@ export function resolveCrosslink(
   target: string | string[] | { url?: string; urls?: string[] },
   options?: ResolveCrosslinkOptions,
 ): Promise<CrosslinkResult>;
-export function describe(rows: Row[]): FieldDesc[];
-export function forModel(desc: FieldDesc[], rows: number, max?: number): FieldDesc[];
-export function prepare(input: string | unknown): Prepared;
+export function describe(rows: Row[], fields?: FieldOptionsMap): FieldDesc[];
+export function forModel(desc: FieldDesc[], rows: number, max?: number, fields?: FieldOptionsMap): FieldDesc[];
+export function prepare(input: string | unknown, options?: PrepareOptions): Prepared;
 /** Split CSV/TSV text into trimmed cells per record; quoted cells may span lines. */
 export function csvRecords(text: string, sep?: string): string[][];
 export function stableStringify(value: unknown): string;
