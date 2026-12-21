@@ -3,6 +3,7 @@
 import { registerGenUIElement } from "../src/components/index.js";
 import { createEngine } from "../src/webgpu/index.js";
 import { LAYOUTS, STYLE_CONTRACTS, compilePolicy, createRegistry, resolveCrosslink } from "../src/core/index.js";
+import { CHART_NAMES, registerCharts } from "../src/charts/index.js";
 import { BROKEN, SAMPLES, SOURCES } from "./samples.js";
 
 registerGenUIElement();
@@ -91,6 +92,11 @@ registry.register("stat_cards", {
   render: statCards,
 });
 
+// The optional SVG charts pack (miniui-gen/charts): bar_chart, line_chart and
+// distribution, each eligible only for data it can draw (try Open-Meteo).
+registerCharts(registry);
+const CUSTOM_LAYOUTS = ["stat_cards", ...CHART_NAMES];
+
 // ---- row actions ------------------------------------------------------------------------
 
 const flagged = new Set();
@@ -158,7 +164,7 @@ view.addEventListener("genui:status", (e) => {
 });
 view.addEventListener("genui:spec", (e) => {
   const d = e.detail;
-  $("spec").textContent = JSON.stringify(d.spec, null, 2);
+  syncEditor(d.spec, d);
   const parts = [d.cached ? "spec cache" : d.source === "rules" ? "rules" : d.raw || d.source];
   if (d.source === "rules") parts.push("instant");
   else if (Number.isFinite(d.ms)) parts.push(d.cached ? "0 ms" : `${(d.ms / 1000).toFixed(2)} s`);
@@ -202,13 +208,18 @@ function hideWebGpuWarning() {
 }
 
 $("webgpu-dismiss").addEventListener("click", hideWebGpuWarning);
-$("webgpu-retry").addEventListener("click", () => {
+$("webgpu-retry").addEventListener("click", async () => {
   $("model-status").textContent = "Re-checking WebGPU…";
-  initModels().catch((err) => {
+  try {
+    // { fresh: true } skips the engine's cached answer, so enabling WebGPU
+    // (or plugging in a GPU) is noticed without a reload.
+    await engine.hasWebGPU({ fresh: true });
+    await initModels();
+  } catch (err) {
     const msg = err && err.message ? err.message : String(err);
     $("model-status").textContent = `Model check failed: ${msg}`;
     showWebGpuWarning(`WebGPU check failed (${msg}). Enable WebGPU in your browser settings and reload.`);
-  });
+  }
 });
 
 // ---- cache ------------------------------------------------------------------------------------
@@ -246,19 +257,35 @@ let navStack = [];
 let navAbort = null;
 let dataSeq = 0;
 
+// Every data change goes through here: a pinned spec belongs to the data it
+// was written for, so switching data hands control back to rules / model.
+function setViewData(data) {
+  clearOverride({ quiet: true });
+  view.data = data;
+}
+
 function renderBreadcrumbs(statusNodeOrText = "") {
   const host = $("breadcrumbs");
   const list = $("crumb-list");
   const statusEl = $("nav-status");
+  const top = navStack[navStack.length - 1];
   list.replaceChildren();
   statusEl.replaceChildren();
-  if (typeof statusNodeOrText === "string") {
+  statusEl.classList.remove("crumb-note");
+  host.querySelector(".crumb-more")?.remove();
+  if (typeof statusNodeOrText === "string" && statusNodeOrText) {
     statusEl.textContent = statusNodeOrText;
   } else if (statusNodeOrText instanceof Node) {
     statusEl.appendChild(statusNodeOrText);
+  } else if (top?.note) {
+    // Partial failures of the current entry stay visible until it changes.
+    statusEl.textContent = top.note;
+    statusEl.classList.add("crumb-note");
   }
+  const busy = typeof statusNodeOrText !== "string" || statusNodeOrText.length > 0;
+  const more = !busy && top?.truncated && top.detail ? top : null;
   const hasStatus = statusEl.textContent.length > 0 || statusEl.childElementCount > 0;
-  if (navStack.length <= 1 && !hasStatus) {
+  if (navStack.length <= 1 && !hasStatus && !more) {
     host.hidden = true;
     return;
   }
@@ -282,6 +309,15 @@ function renderBreadcrumbs(statusNodeOrText = "") {
     }
     list.appendChild(li);
   });
+  if (more) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "crumb-more";
+    b.textContent = `Load all ${more.total}`;
+    b.title = `Fetch the remaining ${more.total - more.fetched} linked records`;
+    b.addEventListener("click", () => loadAll(more));
+    host.insertBefore(b, statusEl);
+  }
 }
 
 function jumpTo(index) {
@@ -292,9 +328,35 @@ function jumpTo(index) {
   const top = navStack[navStack.length - 1];
   $("source").textContent = top.sourceText || "";
   $("fixes").textContent = "";
-  view.data = top.data;
+  setViewData(top.data);
   renderBreadcrumbs();
 }
+
+// A breadcrumb entry for a resolved crosslink: what was fetched, how much of
+// it, and enough of the request to fetch the rest later ("Load all N").
+function crosslinkEntry(detail, res, targetLabel) {
+  const failed = Array.isArray(res.errors) ? res.errors.length : 0;
+  const host = (() => { try { return new URL(res.urls[0]).host; } catch { return "the API"; } })();
+  return {
+    label: res.truncated ? `${targetLabel} (${res.fetched} of ${res.total})` : targetLabel,
+    data: res.data,
+    sourceText: res.urls.length === 1 ? res.urls[0] : `${res.fetched} of ${res.total} linked records from ${host}`,
+    detail,
+    targetLabel,
+    truncated: !!res.truncated,
+    fetched: res.fetched,
+    total: res.total,
+    note: failed ? `${failed} link${failed === 1 ? "" : "s"} failed to load` : "",
+  };
+}
+
+function logLinkErrors(res) {
+  if (Array.isArray(res.errors) && res.errors.length) {
+    log("genui:error", { phase: "navigate", failed: res.errors.length, first: res.errors[0] });
+  }
+}
+
+const LINK_CAP = 16;
 
 async function handleNavigate(detail) {
   if (!detail) return;
@@ -317,16 +379,15 @@ async function handleNavigate(detail) {
     ? `${rowPart} · ${labelPart}`
     : labelPart;
 
-  const cap = 16;
   renderBreadcrumbs(
     count > 1
-      ? `Fetching ${Math.min(count, cap)} of ${count} ${labelPart}…`
+      ? `Fetching ${Math.min(count, LINK_CAP)} of ${count} ${labelPart}…`
       : `Fetching ${targetLabel}…`,
   );
 
   try {
     const res = await resolveCrosslink(detail, {
-      limit: cap,
+      limit: LINK_CAP,
       concurrency: 6,
       signal: ctl?.signal,
       cache: linkCache,
@@ -347,14 +408,12 @@ async function handleNavigate(detail) {
       return;
     }
 
-    const crumbLabel = res.truncated ? `${targetLabel} (${res.fetched} of ${res.total})` : targetLabel;
-    const sourceText = res.urls.length === 1
-      ? res.urls[0]
-      : `${res.fetched} of ${res.total} linked records from ${new URL(res.urls[0]).host}`;
-    navStack.push({ label: crumbLabel, data: res.data, sourceText });
-    $("source").textContent = sourceText;
+    logLinkErrors(res);
+    const entry = crosslinkEntry(detail, res, targetLabel);
+    navStack.push(entry);
+    $("source").textContent = entry.sourceText;
     $("fixes").textContent = "";
-    view.data = res.data;
+    setViewData(res.data);
     renderBreadcrumbs();
   } catch (err) {
     if (err?.name === "AbortError" || ctl?.signal.aborted) return;
@@ -362,6 +421,48 @@ async function handleNavigate(detail) {
     const msg = err && err.message ? err.message : String(err);
     log("genui:error", { phase: "navigate", error: msg });
     renderBreadcrumbs(`Could not follow link: ${msg}`);
+  }
+}
+
+// "Load all N": fetch every URL of a truncated list crosslink and replace the
+// current breadcrumb entry with the complete result.
+async function loadAll(entry) {
+  if (!entry?.detail || navStack[navStack.length - 1] !== entry) return;
+  const urls = Array.isArray(entry.detail.urls) ? entry.detail.urls : [];
+  if (!urls.length) return;
+  navAbort?.abort();
+  const ctl = typeof AbortController === "function" ? new AbortController() : null;
+  navAbort = ctl;
+  renderBreadcrumbs(`Fetching all ${urls.length} ${entry.detail.label || "linked records"}…`);
+  log("crosslink:load-all", { field: entry.detail.field, total: urls.length, had: entry.fetched });
+  try {
+    const res = await resolveCrosslink(entry.detail, {
+      limit: urls.length,
+      concurrency: 6,
+      signal: ctl?.signal,
+      cache: linkCache,
+    });
+    if (ctl?.signal.aborted) return;
+    if (navAbort === ctl) navAbort = null;
+    // The user navigated elsewhere meanwhile: drop the answer.
+    if (navStack[navStack.length - 1] !== entry) return;
+    if (res.kind !== "data") {
+      renderBreadcrumbs("Could not load all: the links did not return JSON");
+      return;
+    }
+    logLinkErrors(res);
+    const next = crosslinkEntry(entry.detail, res, entry.targetLabel);
+    navStack[navStack.length - 1] = next;
+    $("source").textContent = next.sourceText;
+    $("fixes").textContent = "";
+    setViewData(res.data);
+    renderBreadcrumbs();
+  } catch (err) {
+    if (err?.name === "AbortError" || ctl?.signal.aborted) return;
+    if (navAbort === ctl) navAbort = null;
+    const msg = err && err.message ? err.message : String(err);
+    log("genui:error", { phase: "navigate", error: msg });
+    renderBreadcrumbs(`Could not load all: ${msg}`);
   }
 }
 
@@ -412,7 +513,7 @@ async function loadData() {
   if (seq === dataSeq) {
     navStack = [{ label: kind === "paste" ? "Pasted data" : name, data: input, sourceText }];
     renderBreadcrumbs();
-    view.data = input;
+    setViewData(input);
   }
 }
 
@@ -448,7 +549,9 @@ function applyLayoutOptions() {
   const current = sel.value;
   sel.replaceChildren(new Option("Auto (model or rules decide)", "auto"));
   for (const l of LAYOUTS) sel.appendChild(new Option(`Pin: ${l.replace("_", " ")}`, l));
-  if ($("custom").checked) sel.appendChild(new Option("Pin: stat_cards (custom)", "stat_cards"));
+  if ($("custom").checked) {
+    for (const name of CUSTOM_LAYOUTS) sel.appendChild(new Option(`Pin: ${name.replace("_", " ")} (custom)`, name));
+  }
   sel.value = [...sel.options].some((o) => o.value === current) ? current : "auto";
   setAttr("layout", sel.value);
 }
@@ -512,6 +615,227 @@ $("load").addEventListener("click", async () => {
   }
 });
 
+// ---- spec studio: edit, apply (controlled mode), export ---------------------------------------
+// The editor follows each rendered spec until the user types in it. "Apply
+// spec" pins the edited JSON with el.specOverride (controlled mode: no model
+// call); "Reset override" sets it back to null. Copy buttons export the spec
+// as JSON, as a drop-in HTML snippet and as a React snippet.
+
+const editor = $("spec-editor");
+let lastSpec = null;
+let editorDirty = false;
+let overrideActive = false;
+let feedbackTimer = null;
+
+const SPEC_STRINGS = ["title", "primary", "secondary", "badge", "image", "date", "metric_field", "sort_by", "group_by", "reason"];
+const SPEC_BOOLEANS = ["summary_strip", "filter_bar", "sort_desc"];
+
+function feedback(text, tone = "ok", ms = 1800) {
+  const out = $("spec-feedback");
+  out.textContent = text;
+  out.dataset.tone = tone;
+  clearTimeout(feedbackTimer);
+  if (ms) feedbackTimer = setTimeout(() => { out.textContent = ""; delete out.dataset.tone; }, ms);
+}
+
+function showSpecError(message) {
+  const box = $("spec-error");
+  box.textContent = message;
+  box.hidden = !message;
+  if (message) editor.setAttribute("aria-invalid", "true");
+  else editor.removeAttribute("aria-invalid");
+}
+
+function setOverrideBadge(on) {
+  overrideActive = on;
+  $("spec-override-badge").hidden = !on;
+  $("spec-reset").disabled = !on;
+}
+
+function syncEditor(spec, detail = {}) {
+  if (!spec || typeof spec !== "object") return;
+  lastSpec = spec;
+  if (detail.source === "override") setOverrideBadge(true);
+  if (editorDirty) {
+    feedback("A new spec rendered; your unsaved edits are kept.", "warn", 3200);
+    return;
+  }
+  editor.value = JSON.stringify(spec, null, 2);
+  showSpecError("");
+}
+
+const knownLayouts = () => [...LAYOUTS, ...(view.registry && typeof view.registry.list === "function" ? view.registry.list() : [])];
+
+// Light checks before handing the JSON to <gen-ui>; the element tidies the rest.
+function validateSpec(spec) {
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) return "The spec must be a JSON object.";
+  if (typeof spec.layout !== "string" || !spec.layout) return "\"layout\" is required (a string).";
+  const layouts = knownLayouts();
+  if (!layouts.includes(spec.layout)) {
+    return `Unknown layout "${spec.layout}". Use one of: ${layouts.join(", ")}.`;
+  }
+  if (spec.design !== undefined && (typeof spec.design !== "object" || spec.design === null || Array.isArray(spec.design))) {
+    return "\"design\" must be an object.";
+  }
+  if (spec.columns !== undefined && (!Array.isArray(spec.columns) || spec.columns.some((c) => typeof c !== "string"))) {
+    return "\"columns\" must be an array of field names.";
+  }
+  for (const k of SPEC_STRINGS) if (spec[k] !== undefined && typeof spec[k] !== "string") return `"${k}" must be a string (use "none" for no field).`;
+  for (const k of SPEC_BOOLEANS) if (spec[k] !== undefined && typeof spec[k] !== "boolean") return `"${k}" must be true or false.`;
+  return "";
+}
+
+// Parse the editor; on failure show the error inline and return null.
+function readEditor() {
+  const text = editor.value.trim();
+  if (!text) { showSpecError("The editor is empty."); return null; }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    showSpecError(`Invalid JSON: ${err.message}`);
+    return null;
+  }
+  const problem = validateSpec(parsed);
+  showSpecError(problem);
+  return problem ? null : parsed;
+}
+
+function applySpec() {
+  const spec = readEditor();
+  if (!spec) return;
+  if (!("specOverride" in view)) {
+    showSpecError("This <gen-ui> build has no specOverride property, so a spec cannot be pinned yet.");
+    return;
+  }
+  view.specOverride = spec;
+  editorDirty = false;
+  editor.value = JSON.stringify(spec, null, 2);
+  setOverrideBadge(true);
+  log("spec:override", { layout: spec.layout });
+  feedback("Spec applied");
+}
+
+function clearOverride({ quiet = false } = {}) {
+  if (!overrideActive && !editorDirty) return;
+  editorDirty = false;
+  showSpecError("");
+  if ("specOverride" in view && view.specOverride != null) view.specOverride = null;
+  if (overrideActive && !quiet) log("spec:override", { cleared: true });
+  setOverrideBadge(false);
+  if (lastSpec) editor.value = JSON.stringify(lastSpec, null, 2);
+  if (!quiet) feedback("Override cleared");
+}
+
+async function copyText(text, what) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Clipboard API blocked (insecure origin, permissions): the old way.
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    Object.assign(ta.style, { position: "fixed", top: "0", left: "0", opacity: "0" });
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+    ta.remove();
+    if (!ok) { feedback(`Could not copy ${what}: clipboard unavailable`, "warn", 3200); return; }
+  }
+  feedback(`Copied ${what}!`);
+}
+
+// The spec to export: the editor's JSON when valid, else the rendered spec.
+function exportSpec() {
+  const fromEditor = editor.value.trim() ? readEditor() : null;
+  if (fromEditor) return fromEditor;
+  if (editor.value.trim()) return null; // the inline error explains why
+  return lastSpec;
+}
+
+const indent = (text, pad) => text.split("\n").map((l, i) => (i ? pad + l : l)).join("\n");
+
+function snippetParts(spec) {
+  const contract = $("contract").value;
+  const top = navStack[0];
+  const url = top && /^https?:\/\//.test(top.sourceText || "") ? top.sourceText : "/api/your-data";
+  const chart = CHART_NAMES.includes(spec.layout);
+  const custom = spec.layout === "stat_cards";
+  return { contract: contract && contract !== "auto" ? contract : "", url, chart, custom, json: JSON.stringify(spec, null, 2) };
+}
+
+function htmlSnippet(spec) {
+  const p = snippetParts(spec);
+  const lines = [
+    "<!-- Controlled mode: this spec is rendered as-is, no model call. -->",
+    `<gen-ui id="view"${p.contract ? ` contract="${p.contract}"` : ""}></gen-ui>`,
+    "<script type=\"module\">",
+    "  import { registerGenUIElement } from \"miniui-gen/components\";",
+  ];
+  if (p.chart) {
+    lines.push("  import { createRegistry } from \"miniui-gen/core\";");
+    lines.push("  import { registerCharts } from \"miniui-gen/charts\";");
+  }
+  lines.push("", "  registerGenUIElement();", "  const el = document.getElementById(\"view\");");
+  if (p.chart) lines.push("  el.registry = registerCharts(createRegistry());");
+  if (p.custom) lines.push("  el.registry = myRegistry; // register your stat_cards component on it");
+  lines.push(`  el.specOverride = ${indent(p.json, "  ")};`);
+  lines.push(`  el.data = await (await fetch(${JSON.stringify(p.url)})).json();`);
+  lines.push("</script>");
+  return lines.join("\n");
+}
+
+function reactSnippet(spec) {
+  const p = snippetParts(spec);
+  const lines = [
+    "import { useCallback } from \"react\";",
+    "import { GenUI } from \"miniui-gen/react\";",
+  ];
+  if (p.chart) {
+    lines.push("import { createRegistry } from \"miniui-gen/core\";");
+    lines.push("import { registerCharts } from \"miniui-gen/charts\";");
+  }
+  lines.push("", `const spec = ${p.json};`);
+  if (p.chart) lines.push("const registry = registerCharts(createRegistry());");
+  lines.push(
+    "",
+    "export function View({ rows }) {",
+    "  // Controlled mode: pin the spec on the element (no model call).",
+    "  const pin = useCallback((el) => { if (el) el.specOverride = spec; }, []);",
+    "  return (",
+    `    <GenUI ref={pin} data={rows}${p.contract ? ` contract="${p.contract}"` : ""}${p.chart ? " registry={registry}" : p.custom ? " registry={myRegistry}" : ""} />`,
+    "  );",
+    "}",
+  );
+  return lines.join("\n");
+}
+
+function wireStudio() {
+  setOverrideBadge(false);
+  editor.addEventListener("input", () => {
+    editorDirty = true;
+    if (!$("spec-error").hidden) showSpecError("");
+  });
+  editor.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); applySpec(); }
+  });
+  $("spec-apply").addEventListener("click", applySpec);
+  $("spec-reset").addEventListener("click", () => clearOverride());
+  $("copy-json").addEventListener("click", () => {
+    const spec = exportSpec();
+    if (spec) copyText(JSON.stringify(spec, null, 2), "JSON");
+  });
+  $("copy-html").addEventListener("click", () => {
+    const spec = exportSpec();
+    if (spec) copyText(htmlSnippet(spec), "HTML snippet");
+  });
+  $("copy-react").addEventListener("click", () => {
+    const spec = exportSpec();
+    if (spec) copyText(reactSnippet(spec), "React snippet");
+  });
+}
+
 // ---- tabs & snippets --------------------------------------------------------------------------------
 
 const SNIPPETS = {
@@ -540,6 +864,7 @@ npm install miniui-gen
 <gen-ui src="/api/bugs" contract="swiss_brutalist"
         hint="open issues first" auto-load></gen-ui>`,
   js: `import { createGenUI, defineContract } from "miniui-gen";
+import { registerCharts } from "miniui-gen/charts";  // optional SVG charts pack
 
 const genui = createGenUI({
   contract: defineContract({
@@ -558,6 +883,7 @@ const genui = createGenUI({
   engine: { preferSharedWorker: true },              // options for createEngine()
 });
 genui.defineElement();                               // defines <gen-ui>
+registerCharts(genui.registry);                      // + bar_chart, line_chart, distribution
 
 const el = document.querySelector("gen-ui");
 Object.assign(el, { engine: genui.engine, registry: genui.registry, policy: genui.contract });
@@ -565,7 +891,9 @@ el.actions = [{ id: "approve", label: "Approve", onClick: (row) => api.approve(r
 el.data = await (await fetch("/api/runs")).json();
 el.addEventListener("genui:select", (e) => console.log(e.detail.row));
 el.addEventListener("genui:action", (e) => console.log(e.detail.action, e.detail.row));
-await genui.engine.load();                           // best model this origin can serve`,
+genui.engine.load();   // best model this origin can serve; <gen-ui> swaps in
+                       // the model's spec by itself once it is ready
+// Controlled mode: el.specOverride = spec · el.regenerate() · el.exportSpec()`,
   react: `import { GenUI } from "miniui-gen/react";
 
 <GenUI data={rows} contract="editorial_broadsheet" hint="newest first"
@@ -626,6 +954,7 @@ function start() {
   view.addEventListener("genui:navigate", (e) => { handleNavigate(e.detail); });
   $("nav-back").addEventListener("click", () => { if (navStack.length > 1) jumpTo(navStack.length - 2); });
   applyLayoutOptions();
+  wireStudio();
 
   $("dataset").addEventListener("change", loadData);
   $("use-paste").addEventListener("click", loadData);
@@ -633,7 +962,9 @@ function start() {
   $("run").addEventListener("click", () => {
     const hint = $("hint").value.trim();
     if ((view.getAttribute("hint") || "") !== hint) setAttr("hint", hint);
-    else view.engine = engine; // same hint: run again
+    // Same hint: ask for a fresh spec (skips the spec cache), not a cached redraw.
+    else if (typeof view.regenerate === "function") view.regenerate();
+    else view.engine = engine;
   });
   $("hint").addEventListener("keydown", (e) => { if (e.key === "Enter") $("run").click(); });
 
