@@ -139,6 +139,11 @@ const FIXTURE = [
   { name: "Live in Kadikoy", year: 2001, label: "Hammer", tracks: 12 },
 ];
 
+const FIXTURE_B = [
+  { city: "Izmir", region: "Aegean", population: 4300000 },
+  { city: "Bursa", region: "Marmara", population: 3100000 },
+];
+
 function startServer(dir) {
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://x");
@@ -149,6 +154,19 @@ function startServer(dir) {
     if (url.pathname === "/__fake_react.js") {
       res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" });
       return res.end(FAKE_REACT);
+    }
+    if (url.pathname === "/__slow_b.json") {
+      const ms = Number(url.searchParams.get("ms") || 300);
+      return setTimeout(() => {
+        res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+        res.end(JSON.stringify(FIXTURE_B));
+      }, ms);
+    }
+    const planet = /^\/__planet\/(\d+)\.json$/.exec(url.pathname);
+    if (planet) {
+      const n = Number(planet[1]);
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      return res.end(JSON.stringify({ result: { properties: { name: "Planet " + n, climate: n % 2 ? "arid" : "temperate", population: 1000 * n }, uid: String(n) } }));
     }
     if (url.pathname === "/__fixture.json") {
       res.writeHead(200, { "content-type": "application/json" });
@@ -366,6 +384,8 @@ try {
     if (search) {
       search.value = "zzzz-no-match";
       search.dispatchEvent(new Event("input"));
+      // Typing is debounced; Enter applies at once.
+      search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       check(L + "empty state", into.querySelector(".mini-empty")?.textContent.includes("No records match"));
       search.value = "";
       search.dispatchEvent(new Event("input"));
@@ -439,8 +459,10 @@ try {
   {
     const into = box();
     renderSpec({ ...baseSpec, layout: "timeline", sort_by: "none" }, rows.slice().reverse(), into);
-    const dates = [...into.querySelectorAll(".mini-timeline-date")].map((t) => t.textContent);
-    check("[timeline] sorted by date", dates.join() === dates.slice().sort().join(), dates);
+    const dates = [...into.querySelectorAll(".mini-timeline-date")].map((t) => t.getAttribute("datetime"));
+    check("[timeline] sorted by date", dates.length === 6 && dates.join() === dates.slice().sort().join(), dates);
+    const shown = into.querySelector(".mini-timeline-date")?.textContent || "";
+    check("[timeline] ISO dates shown formatted", shown !== "2026-11-28" && shown.includes("2026"), shown);
   }
   {
     const into = box();
@@ -1063,6 +1085,425 @@ try {
     check("[xref] React useGenUI delivers genui:navigate to onNavigate prop", reactNav.length === 1 && reactNav[0].urls.length === 2, JSON.stringify(reactNav.length));
     rg.remove();
     void filmRows;
+  }
+
+  // ---- Round 2: data races, failed loads, engine readiness ------------------------------
+  const R2 = await import("/src/components/render.js");
+  {
+    // A failed replacement load clears the old view and reports phase "prepare".
+    const errs = [];
+    const g = document.createElement("gen-ui");
+    g.addEventListener("genui:error", (e) => errs.push(e.detail));
+    g.setAttribute("src", "/__fixture.json");
+    stage.appendChild(g);
+    await until(() => g.spec && g.rows.length === 3);
+    g.setAttribute("src", "/__missing.json");
+    await until(() => errs.length);
+    const sr = g.shadowRoot;
+    check("[r2 load] failed src clears spec, source and rows", g.spec === null && g.specSource === null && g.rows.length === 0, JSON.stringify({ spec: !!g.spec, src: g.specSource, rows: g.rows.length }));
+    check("[r2 load] old rows are gone from the screen", !sr.textContent.includes("Kara Toprak") && !sr.querySelector(".mini-table, .mini-cards, .mini-panel:not(.mini-error)"));
+    check("[r2 load] error panel + status error", sr.querySelector(".mini-error")?.textContent.includes("404") && g.status?.state === "error" && g.status?.text === "error", JSON.stringify(g.status));
+    check("[r2 load] genui:error phase is prepare", errs[0]?.phase === "prepare", JSON.stringify(errs.map((e) => e.phase)));
+    // Data that throws while being prepared.
+    const bad = {};
+    Object.defineProperty(bad, "rows", { enumerable: true, get() { throw new Error("bad data getter"); } });
+    g.removeAttribute("src");
+    g.data = cleanRows;
+    await until(() => g.spec && g.rows.length === 6);
+    errs.length = 0;
+    g.data = bad;
+    await until(() => errs.length);
+    check("[r2 load] throwing data -> prepare error, old view cleared", errs[0]?.phase === "prepare" && g.spec === null && g.rows.length === 0 && !!sr.querySelector(".mini-error") && !sr.querySelector(".mini-panel:not(.mini-error)"), JSON.stringify(errs.map((e) => e.phase)));
+    g.remove();
+  }
+  {
+    // src A -> slow B, then hint changes before B arrives: A is never rendered again.
+    const specs = [];
+    const g = document.createElement("gen-ui");
+    g.setAttribute("src", "/__fixture.json");
+    stage.appendChild(g);
+    await until(() => g.rows.length === 3 && g.spec);
+    g.addEventListener("genui:spec", () => specs.push(g.rows.map((r) => r.name || r.city).join("|")));
+    g.setAttribute("src", "/__slow_b.json?ms=300");
+    await sleep(40);
+    g.setAttribute("hint", "biggest first");
+    await sleep(40);
+    check("[r2 race] no frame of dataset A after src switched", specs.every((s) => s.includes("Izmir")), JSON.stringify(specs));
+    await until(() => g.rows.some((r) => r.city === "Izmir"), 3000);
+    await sleep(30);
+    check("[r2 race] B is shown once it arrives", g.rows.length === 2 && g.shadowRoot.textContent.includes("Izmir") && !g.shadowRoot.textContent.includes("Kara Toprak"), JSON.stringify(specs));
+    check("[r2 race] every spec frame after the switch is dataset B", specs.length >= 1 && specs.every((s) => s.includes("Izmir")), JSON.stringify(specs));
+    g.remove();
+  }
+  {
+    // A rules view upgrades by itself when the attached engine reports "ready".
+    class FakeEngine extends EventTarget {
+      constructor() { super(); this.state = "idle"; this.calls = 0; }
+      get status() { return { state: this.state }; }
+      ready() { this.state = "ready"; this.dispatchEvent(new CustomEvent("status", { detail: { state: "ready" } })); }
+      async generate(args) { this.calls++; await sleep(5); return { spec: { ...core.heuristic(args.desc, args.rows, args.policy), title: "auto" + this.calls }, source: "m", cached: false, ms: 3 }; }
+    }
+    const e1 = new FakeEngine();
+    const g = document.createElement("gen-ui");
+    g.engine = e1; g.data = cleanRows; stage.appendChild(g);
+    await until(() => g.spec);
+    await sleep(20);
+    check("[r2 ready] idle engine: rules, no generate", e1.calls === 0 && g.specSource === "rules");
+    e1.ready();
+    await until(() => g.spec?.title === "auto1");
+    check("[r2 ready] engine ready event upgrades the rules view", e1.calls === 1 && g.specSource === "model", JSON.stringify({ calls: e1.calls, src: g.specSource }));
+    e1.ready();
+    await sleep(40);
+    check("[r2 ready] a model view is not regenerated on later ready events", e1.calls === 1, e1.calls);
+    const e2 = new FakeEngine();
+    g.engine = e2;
+    await until(() => g.specSource === "rules");
+    e1.state = "idle"; e1.ready();
+    await sleep(40);
+    check("[r2 ready] replaced engine is unsubscribed", e1.calls === 1 && e2.calls === 0, JSON.stringify([e1.calls, e2.calls]));
+    g.remove();
+    e2.ready();
+    await sleep(40);
+    check("[r2 ready] disconnected element is unsubscribed", e2.calls === 0, e2.calls);
+  }
+
+  // ---- Round 2: persistent view state --------------------------------------------------
+  {
+    const into = box();
+    const states = [];
+    const spec = { ...baseSpec, layout: "data_grid", summary_strip: false };
+    const h = renderSpec(spec, rows, into, { onStateChange: (s) => states.push(s) });
+    const sortBtn = () => [...into.querySelectorAll("button[data-sort-col]")].find((b) => b.dataset.sortCol === "points");
+    sortBtn().focus();
+    sortBtn().click();
+    const firstTitle = () => into.querySelector("tbody tr td")?.textContent;
+    check("[r2 view] sort applied", firstTitle() === "Fifth", firstTitle());
+    check("[r2 view] sort header keeps focus after redraw", document.activeElement === sortBtn() && into.contains(document.activeElement), document.activeElement?.outerHTML?.slice(0, 80));
+    const search = into.querySelector(".mini-search");
+    search.value = "open";
+    search.dispatchEvent(new Event("input"));
+    check("[r2 view] typing is debounced", into.querySelectorAll("tbody tr").length === 6);
+    await sleep(160);
+    check("[r2 view] debounced filter applies", into.querySelectorAll("tbody tr").length === 3, into.querySelectorAll("tbody tr").length);
+    check("[r2 view] filtering keeps the column sort", firstTitle() === "Fifth" && into.querySelector('th[aria-sort="ascending"] button')?.dataset.sortCol === "points", firstTitle());
+    const vs = h.getViewState();
+    check("[r2 view] getViewState() has query + sort", vs.query === "open" && vs.sortKey === "points" && vs.sortDesc === false, JSON.stringify(vs));
+    check("[r2 view] onStateChange reported changes", states.length >= 2 && states.at(-1).query === "open", states.length);
+    const into2 = box();
+    renderSpec(spec, rows, into2, { viewState: vs });
+    check("[r2 view] viewState restores query, filter and sort", into2.querySelector(".mini-search").value === "open" && into2.querySelectorAll("tbody tr").length === 3 && into2.querySelector("tbody tr td").textContent === "Fifth");
+    const into3 = box();
+    renderSpec({ ...baseSpec, layout: "cards" }, rows, into3, { viewState: { facet: "fixed" } });
+    check("[r2 view] viewState restores the facet", into3.querySelectorAll(".mini-cards .mini-panel").length === 2 && into3.querySelector(".mini-pill.is-active")?.textContent === "fixed");
+    const into4 = box();
+    const h4 = renderSpec({ ...baseSpec, layout: "data_grid" }, rows.map((r) => ({ ...r })), into4, { rowKey: "points", viewState: { selectedKey: "2" }, onSelect: () => {} });
+    check("[r2 view] rowKey selection restored on new row objects", h4.selected?.title === "Third" && into4.querySelector("tbody tr.is-selected td:nth-child(1)")?.textContent === "Third", h4.selected?.title);
+    const into5 = box();
+    renderSpec({ ...baseSpec, layout: "tabs", group_by: "status" }, rows, into5, { viewState: { activeTab: "wontfix" } });
+    check("[r2 view] viewState restores the active tab", into5.querySelector('.mini-tab[aria-selected="true"]')?.dataset.tab === "wontfix");
+    const into6 = box();
+    renderSpec({ ...baseSpec, layout: "carousel" }, rows, into6, { viewState: { slideIndex: 3 } });
+    check("[r2 view] viewState restores the slide", into6.querySelector(".mini-carousel-bar .mini-eyebrow")?.textContent === "4 / 6");
+  }
+  {
+    // <gen-ui> keeps view state across the model upgrade and a same-shape data refresh.
+    let n = 0;
+    const engine = { status: "ready", calls: 0, async generate(args) { this.calls++; await sleep(150); return { spec: { ...core.heuristic(args.desc, args.rows, args.policy), title: "model" + (++n) }, source: "m", cached: false, ms: 9 }; } };
+    const g = document.createElement("gen-ui");
+    const specEvents = [], stateEvents = [];
+    g.addEventListener("genui:spec", (e) => specEvents.push(e.detail.source));
+    g.addEventListener("genui:statechange", (e) => stateEvents.push(e.detail.state));
+    g.setAttribute("layout", "data_grid");
+    g.setAttribute("row-key", "title");
+    g.engine = engine; g.data = cleanRows; stage.appendChild(g);
+    await until(() => g.specSource === "rules");
+    const sr = g.shadowRoot;
+    const search = sr.querySelector(".mini-search");
+    search.value = "open";
+    search.dispatchEvent(new Event("input"));
+    search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    [...sr.querySelectorAll("button[data-sort-col]")].find((b) => b.dataset.sortCol === "points").click();
+    sr.querySelector("tbody tr").click();
+    await until(() => g.specSource === "model");
+    const vs = g.getViewState();
+    check("[r2 gen-ui view] query + sort survive the model upgrade", sr.querySelector(".mini-search")?.value === "open" && vs.query === "open" && vs.sortKey === "points" && sr.querySelectorAll("tbody tr").length === 3, JSON.stringify(vs));
+    check("[r2 gen-ui view] selection survives the model upgrade", sr.querySelector("tbody tr.is-selected") && vs.selectedKey === "Fifth", vs.selectedKey);
+    check("[r2 gen-ui view] genui:statechange emitted", stateEvents.length >= 2 && stateEvents.some((s) => s.query === "open"), stateEvents.length);
+    specEvents.length = 0;
+    const calls = engine.calls;
+    g.data = cleanRows.map((r) => ({ ...r }));
+    await until(() => specEvents.length);
+    await sleep(30);
+    check("[r2 gen-ui view] same-shape data refresh reuses the model spec (no rules flash)", specEvents[0] === "model" && !specEvents.includes("rules") && engine.calls === calls && g.spec?.title === "model1", JSON.stringify({ specEvents, calls: engine.calls, title: g.spec?.title }));
+    check("[r2 gen-ui view] refresh keeps query, sort and row-key selection", sr.querySelector(".mini-search")?.value === "open" && g.getViewState().sortKey === "points" && sr.querySelector("tbody tr.is-selected td")?.textContent === "Fifth", sr.querySelector("tbody tr.is-selected td")?.textContent);
+    const tableBefore = sr.querySelector(".mini-table");
+    g.onSelect = () => {};
+    g.onAction = () => {};
+    await sleep(20);
+    check("[r2 gen-ui view] setting callbacks does not re-render", sr.querySelector(".mini-table") === tableBefore);
+    g.restoreViewState({ query: "", facet: null, sortKey: "title", sortDesc: true });
+    await sleep(20);
+    check("[r2 gen-ui view] restoreViewState applies", sr.querySelectorAll("tbody tr").length === 6 && sr.querySelector('th[aria-sort="descending"] button')?.dataset.sortCol === "title");
+    g.remove();
+  }
+  {
+    // Same spec from the model as the rules frame: no redraw, only the status changes.
+    const engine = { status: "ready", async generate(args) { await sleep(20); return { spec: core.heuristic(args.desc, args.rows, args.policy), source: "m", cached: false, ms: 4 }; } };
+    const g = document.createElement("gen-ui");
+    g.engine = engine; g.data = cleanRows; stage.appendChild(g);
+    await until(() => g.specSource === "rules");
+    const first = g.shadowRoot.querySelector(".mini-view-title");
+    await until(() => g.specSource === "model");
+    check("[r2 gen-ui] identical model spec skips the redraw", g.shadowRoot.querySelector(".mini-view-title") === first && g.shadowRoot.querySelector(".mini-status-pill")?.textContent === "WebGPU 4ms");
+    g.remove();
+  }
+
+  // ---- Round 2: specOverride, exportSpec, regenerate, hide-chrome ------------------------
+  {
+    const calls = [];
+    const engine = { status: "ready", async generate(args) { calls.push(args); await sleep(10); return { spec: { ...core.heuristic(args.desc, args.rows, args.policy), title: "gen" + calls.length }, source: "m", cached: false, ms: 5 }; } };
+    const g = document.createElement("gen-ui");
+    g.engine = engine; g.data = cleanRows; stage.appendChild(g);
+    await until(() => g.spec?.title === "gen1");
+    const exported = g.exportSpec();
+    exported.title = "mutated";
+    check("[r2 override] exportSpec() is a deep plain copy", exported !== g.spec && g.spec.title === "gen1" && JSON.stringify(g.exportSpec()) === JSON.stringify(JSON.parse(JSON.stringify(g.spec))));
+    g.specOverride = { layout: "data_grid", title: "Pinned" };
+    await until(() => g.specSource === "override");
+    check("[r2 override] override renders with source override", g.spec.title === "Pinned" && g.spec.layout === "data_grid" && !!g.shadowRoot.querySelector(".mini-table") && calls.length === 1, JSON.stringify({ t: g.spec.title, l: g.spec.layout, calls: calls.length }));
+    check("[r2 override] override is validated by tidy()", g.spec.design && typeof g.spec.filter_bar === "boolean" && g.spec.primary);
+    g.regenerate();
+    await until(() => calls.length === 2);
+    await sleep(30);
+    check("[r2 override] regenerate() bypasses the cache", calls[1].cache === "reload" && calls[1].bypassCache === true, JSON.stringify({ cache: calls[1].cache, bypass: calls[1].bypassCache }));
+    check("[r2 override] background model reply does not replace the override", g.specSource === "override" && g.spec.title === "Pinned");
+    g.specOverride = null;
+    await until(() => g.specSource === "model");
+    check("[r2 override] clearing shows the regenerated spec", g.spec.title === "gen2" && calls.length === 2, JSON.stringify({ t: g.spec.title, calls: calls.length }));
+    g.regenerate();
+    await until(() => g.spec?.title === "gen3");
+    check("[r2 override] regenerate() without override shows a fresh spec", calls.length === 3 && calls[2].bypassCache === true && g.specSource === "model");
+    check("[r2 chrome] chips + status pill shown by default", !!g.shadowRoot.querySelector(".mini-view-tags") && !!g.shadowRoot.querySelector(".mini-status-pill"));
+    g.hideChrome = true;
+    await sleep(20);
+    const root = g.shadowRoot.querySelector(".miniui-root");
+    check("[r2 chrome] hide-chrome removes chips and status pill", g.hasAttribute("hide-chrome") && !root.querySelector(".mini-view-tags") && !root.querySelector(".mini-status-pill") && root.dataset.hideChrome === "true" && !!root.querySelector(".mini-view-title"));
+    check("[r2 attrs] observedAttributes include the new ones", ["row-key", "locale", "hide-chrome", "follow-links"].every((a) => GenUIElement.observedAttributes.includes(a)));
+    g.remove();
+  }
+
+  // ---- Round 2: links: <a href> fallback and follow-links navigation ---------------------
+  {
+    const O = location.origin;
+    const people = [
+      { name: "Luke", height: 172, homeworld: O + "/__planet/1.json", films: [O + "/__planet/2.json", O + "/__planet/3.json"] },
+      { name: "Leia", height: 150, homeworld: O + "/__planet/2.json", films: [O + "/__planet/3.json"] },
+    ];
+    const { rows: pRows } = core.prepare(people);
+    const into = box();
+    renderSpec({ ...baseSpec, layout: "data_grid", filter_bar: false, summary_strip: false, primary: "name", secondary: "none", badge: "none", image: "none", date: "none", metric_field: "height", columns: ["name", "homeworld", "films", "height"] }, pRows, into);
+    const a = into.querySelector('a.mini-xref[data-xref-field="homeworld"]');
+    check("[r2 links] no navigator: single link is a real <a href>", a && a.getAttribute("href") === O + "/__planet/1.json" && a.target === "_blank" && a.rel === "noopener noreferrer", a?.outerHTML?.slice(0, 120));
+    check("[r2 links] no navigator: list links are not dead buttons", !into.querySelector("button.mini-xref") && into.querySelector("tbody tr td:nth-child(3)")?.textContent === "2", into.querySelector("tbody tr td:nth-child(3)")?.textContent);
+    const into2 = box();
+    renderSpec({ ...baseSpec, layout: "data_grid", filter_bar: false, summary_strip: false, primary: "name", columns: ["name", "homeworld", "films"] }, pRows, into2, { onNavigate: () => {} });
+    check("[r2 links] with a navigator crosslinks are buttons", into2.querySelector('button.mini-xref[data-xref-field="homeworld"]') && !into2.querySelector("a.mini-xref"));
+
+    const g = document.createElement("gen-ui");
+    const navs = [];
+    let lastPrevented = null;
+    g.addEventListener("genui:navigate", (e) => navs.push(e));
+    // A listener added after the element's own one on the link: it sees whether
+    // the element prevented the default, then stops real navigation in the test.
+    const clickLink = (field) => {
+      const link = g.shadowRoot.querySelector('a.mini-xref[data-xref-field="' + field + '"]');
+      lastPrevented = null;
+      link.addEventListener("click", (e) => { lastPrevented = e.defaultPrevented; e.preventDefault(); });
+      link.click();
+    };
+    g.setAttribute("layout", "data_grid");
+    g.data = people;
+    stage.appendChild(g);
+    await until(() => g.shadowRoot?.querySelector('a.mini-xref[data-xref-field="homeworld"]'));
+    clickLink("homeworld");
+    check("[r2 links] <gen-ui> link fires cancelable genui:navigate", navs.length === 1 && navs[0].cancelable === true && navs[0].detail.url === O + "/__planet/1.json");
+    check("[r2 links] unhandled link is left to the browser", lastPrevented === false);
+    g.onNavigate = () => {};
+    clickLink("homeworld");
+    check("[r2 links] onNavigate handles the link in-app (default prevented)", lastPrevented === true);
+    g.onNavigate = null;
+    const cancel = (e) => e.preventDefault();
+    g.addEventListener("genui:navigate", cancel);
+    clickLink("homeworld");
+    check("[r2 links] a host listener that cancels keeps it in-app", lastPrevented === true && g.navStack.length === 0);
+    g.followLinks = true;
+    await sleep(20);
+    clickLink("homeworld");
+    await sleep(60);
+    check("[r2 follow] cancelled navigate is not followed", g.navStack.length === 0 && g.rows[0]?.name === "Luke");
+    g.removeEventListener("genui:navigate", cancel);
+    clickLink("homeworld");
+    check("[r2 follow] follow-links prevents the browser default", lastPrevented === true);
+    await until(() => g.navStack.length === 1 && g.rows[0]?.name === "Planet 1");
+    const crumbs = g.shadowRoot.querySelector('.miniui-root > .mini-breadcrumbs[part="breadcrumbs"]');
+    check("[r2 follow] linked record rendered with breadcrumbs", g.rows.length === 1 && g.rows[0].name === "Planet 1" && crumbs && crumbs.querySelectorAll(".mini-crumb").length === 2 && crumbs.querySelector('[aria-current="page"]')?.textContent.includes("homeworld"), crumbs?.textContent);
+    check("[r2 follow] navStack is a read-only copy", g.navStack[0].url === O + "/__planet/1.json" && g.navStack !== g.navStack);
+    g.back();
+    await until(() => g.navStack.length === 0 && g.rows[0]?.name === "Luke");
+    check("[r2 follow] back() returns to the root data", g.rows.length === 2 && !g.shadowRoot.querySelector(".mini-breadcrumbs"));
+    await until(() => g.shadowRoot.querySelector('button.mini-xref[data-xref-field="films"]'));
+    g.shadowRoot.querySelector('button.mini-xref[data-xref-field="films"]').click();
+    await until(() => g.navStack.length === 1 && g.rows.length === 2 && g.rows[0]?.name === "Planet 2");
+    check("[r2 follow] list links load every linked record", g.rows.map((r) => r.name).join() === "Planet 2,Planet 3", g.rows.map((r) => r.name).join());
+    g.shadowRoot.querySelector(".mini-crumb-btn").click();
+    await until(() => g.navStack.length === 0 && g.rows[0]?.name === "Luke");
+    check("[r2 follow] breadcrumb button jumps to the root", g.rows.length === 2);
+    g.remove();
+  }
+
+  // ---- Round 2: formatting, KPI strip, pagination, scale, keyboard, export ---------------
+  {
+    const fRows = [
+      { name: "Alpha", year: 1997, id: 12345, released: "1977-05-25", score: 1234.5, kind: "a" },
+      { name: "Beta", year: 2001, id: 23456, released: "1980-06-20", score: 20, kind: "b" },
+      { name: "Gamma", year: 1984, id: 34567, released: "1983-05-25", score: 30.25, kind: "a" },
+    ];
+    const fSpec = { ...baseSpec, layout: "data_grid", filter_bar: false, summary_strip: true, primary: "name", secondary: "none", badge: "kind", image: "none", date: "released", metric_field: "score", columns: ["name", "year", "id", "released", "score"] };
+    const into = box();
+    renderSpec(fSpec, fRows, into);
+    const cell = (r, c) => into.querySelectorAll("tbody tr")[r]?.querySelectorAll("td")[c]?.textContent;
+    check("[r2 fmt] years are not grouped", cell(0, 1) === "1997", cell(0, 1));
+    check("[r2 fmt] ids are not grouped", cell(0, 2) === "12345", cell(0, 2));
+    check("[r2 fmt] ISO dates formatted", cell(0, 3) !== "1977-05-25" && cell(0, 3).includes("1977") && /May/.test(cell(0, 3)), cell(0, 3));
+    const kpiLabels = [...into.querySelectorAll(".mini-kpi .mini-eyebrow")].map((n) => n.textContent);
+    check("[r2 fmt] KPI strip never averages year/id", !kpiLabels.some((l) => /Avg (year|id)/.test(l)) && kpiLabels.includes("Avg score"), JSON.stringify(kpiLabels));
+    const into2 = box();
+    renderSpec(fSpec, fRows, into2, { locale: "de-DE", formats: { score: "number", year: "number", id: (v) => "#" + v } });
+    const cell2 = (r, c) => into2.querySelectorAll("tbody tr")[r]?.querySelectorAll("td")[c]?.textContent;
+    check("[r2 fmt] locale + explicit formats win", cell2(0, 4).startsWith("1.234,5") && cell2(0, 1) === "1.997" && cell2(0, 2) === "#12345", [cell2(0, 4), cell2(0, 1), cell2(0, 2)].join(" | "));
+    check("[r2 fmt] inferFieldKind", R2.inferFieldKind("release_year", [{ release_year: 1999 }]) === "year" && R2.inferFieldKind("foundedYear", [{ foundedYear: 1850 }]) === "year" && R2.inferFieldKind("episode_id", [{ episode_id: 4 }]) === "id" && R2.inferFieldKind("tracks", [{ tracks: 1997 }]) === null);
+  }
+  {
+    const big = Array.from({ length: 150 }, (_, i) => ({ title: "Row " + (i + 1), n: i + 1, cat: "c" + (i % 12) }));
+    const spec = { ...baseSpec, layout: "data_grid", summary_strip: true, filter_bar: true, primary: "title", secondary: "none", badge: "none", image: "none", date: "none", metric_field: "n", columns: ["title", "n", "cat"], group_by: "none" };
+    const into = box();
+    const states = [];
+    const h = renderSpec({ ...spec, badge: "cat" }, big, into, { onStateChange: (s) => states.push(s) });
+    const status = () => into.querySelector(".mini-pager-status")?.textContent;
+    check("[r2 page] >60 rows paginate", into.querySelectorAll("tbody tr").length === 60 && status() === "Showing 1–60 of 150", status());
+    check("[r2 page] pager status is aria-live", into.querySelector(".mini-pager-status")?.getAttribute("aria-live") === "polite" && into.querySelector(".mini-match-count")?.getAttribute("aria-live") === "polite");
+    into.querySelector('.mini-pager button[data-page="next"]').click();
+    check("[r2 page] next page", status() === "Showing 61–120 of 150" && into.querySelector("tbody tr td")?.textContent === "Row 61" && h.getViewState().page === 1, status());
+    check("[r2 page] KPI counts every filtered row", into.querySelector(".mini-kpi .mini-kpi-val")?.textContent === "150");
+    const into2 = box();
+    renderSpec(spec, big, into2, { pageSize: 0 });
+    check("[r2 page] pageSize 0 disables paging", into2.querySelectorAll("tbody tr").length === 150 && !into2.querySelector(".mini-pager"));
+    const into3 = box();
+    renderSpec(spec, big, into3, { viewState: { page: 2 } });
+    check("[r2 page] viewState restores the page", into3.querySelector(".mini-pager-status")?.textContent === "Showing 121–150 of 150");
+    // >8 facet values: 7 pills + a select for the rest.
+    const pills = into.querySelectorAll(".mini-pill");
+    const sel = into.querySelector("select.mini-facet-select");
+    check("[r2 facet] 7 pills + All and a select for the rest", pills.length === 8 && sel && sel.options.length === 6, pills.length + " / " + sel?.options.length);
+    const last = sel.options[sel.options.length - 1].value;
+    sel.value = last;
+    sel.dispatchEvent(new Event("change"));
+    check("[r2 facet] select filters to that value", into.querySelectorAll("tbody tr").length > 0 && [...into.querySelectorAll("tbody tr")].every((tr) => tr.querySelectorAll("td")[2].textContent === last) && h.getViewState().facet === last && !into.querySelector(".mini-pager"), last);
+  }
+  {
+    const huge = Array.from({ length: 250000 }, (_, i) => ({ v: i % 1000 === 0 ? -5 : i }));
+    let ext = null, err = null;
+    try { ext = R2.metricExtent(huge, "v"); } catch (e) { err = e; }
+    check("[r2 scale] metricExtent on 250k rows", !err && ext && ext.min === -5 && ext.max === 249999, err && err.message);
+    const ne = R2.numericExtent(huge.map((r) => r.v));
+    check("[r2 scale] numericExtent loop", ne && ne.min === -5 && ne.max === 249999 && ne.count === 250000);
+    const big = Array.from({ length: 120000 }, (_, i) => ({ title: "R" + i, n: i, cat: "c" + (i % 5) }));
+    const into = box();
+    let threw = null;
+    try {
+      renderSpec({ ...baseSpec, layout: "cards", primary: "title", secondary: "none", badge: "cat", image: "none", date: "none", metric_field: "n", columns: ["title", "n"], summary_strip: true, filter_bar: true }, big, into);
+    } catch (e) { threw = e; }
+    check("[r2 scale] 120k rows render without a stack overflow", !threw && into.querySelectorAll(".mini-cards .mini-panel").length === 60, threw && threw.message);
+    into.remove();
+  }
+  {
+    // Keyboard: roving tabindex + arrows in data_grid and split_panel; drawer gets focus.
+    const into = box();
+    renderSpec({ ...baseSpec, layout: "data_grid", filter_bar: false }, rows, into);
+    const trs = () => [...into.querySelectorAll("tbody tr")];
+    check("[r2 keys] data_grid roving tabindex", trs()[0].tabIndex === 0 && trs().slice(1).every((t) => t.tabIndex === -1));
+    trs()[0].focus();
+    trs()[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    check("[r2 keys] ArrowDown moves to the next row", document.activeElement === trs()[1] && trs()[1].tabIndex === 0 && trs()[0].tabIndex === -1);
+    trs()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    check("[r2 keys] End jumps to the last row", document.activeElement === trs()[5]);
+    trs()[5].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    check("[r2 keys] Home jumps to the first row", document.activeElement === trs()[0]);
+    trs()[2].click();
+    check("[r2 keys] opening the drawer focuses its heading", document.activeElement?.classList.contains("mini-drawer-title") && document.activeElement.tabIndex === -1 && !into.querySelector(".mini-row-drawer").hidden);
+    const sp = box();
+    renderSpec({ ...baseSpec, layout: "split_panel", filter_bar: false }, rows, sp);
+    const masters = () => [...sp.querySelectorAll(".mini-master-row")];
+    masters()[0].focus();
+    masters()[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    check("[r2 keys] split_panel ArrowDown moves focus and detail", document.activeElement === masters()[1] && sp.querySelector(".mini-inspector-title")?.textContent === "Second" && masters()[1].getAttribute("aria-selected") === "true");
+  }
+  {
+    // Export: CSV escaping, JSON, Blob download of the filtered rows.
+    const csv = R2.toCSV([{ a: "x,y", b: 'say "hi"', c: "=SUM(A1)", d: null, e: 5, f: "multi\nline" }]);
+    check("[r2 export] CSV escaping + formula guard", csv === 'a,b,c,d,e,f\r\n"x,y","say ""hi""",\'=SUM(A1),,5,"multi\nline"', JSON.stringify(csv));
+    check("[r2 export] JSON helper", JSON.parse(R2.toJSON([{ a: 1 }, null, { b: 2 }])).length === 2);
+    const into = box();
+    const exports = [];
+    renderSpec({ ...baseSpec, layout: "cards" }, rows, into, { onExport: (d) => { exports.push(d); return false; } });
+    const search = into.querySelector(".mini-search");
+    search.value = "fixed";
+    search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    into.querySelector('.mini-export-btn[data-export="json"]').click();
+    check("[r2 export] onExport gets the filtered rows (false skips download)", exports.length === 1 && exports[0].rows.length === 2 && exports[0].format === "json" && JSON.parse(exports[0].text).length === 2 && /\.json$/.test(exports[0].filename));
+    const orig = { create: URL.createObjectURL, revoke: URL.revokeObjectURL, click: HTMLAnchorElement.prototype.click };
+    const seen = { blobs: [], revoked: [], clicks: [] };
+    URL.createObjectURL = (b) => { seen.blobs.push(b); return "blob:test-" + seen.blobs.length; };
+    URL.revokeObjectURL = (u) => seen.revoked.push(u);
+    HTMLAnchorElement.prototype.click = function () { seen.clicks.push({ href: this.href, download: this.download }); };
+    try {
+      const into2 = box();
+      renderSpec({ ...baseSpec, layout: "cards" }, rows, into2);
+      const s2 = into2.querySelector(".mini-search");
+      s2.value = "Alpha";
+      s2.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      into2.querySelector('.mini-export-btn[data-export="csv"]').click();
+      await sleep(20);
+      const text = seen.blobs[0] ? await seen.blobs[0].text() : "";
+      check("[r2 export] CSV download of the filtered rows", seen.blobs.length === 1 && text.split("\r\n").length === 3 && text.startsWith("title,status,game,points") && seen.clicks[0]?.download.endsWith(".csv"), JSON.stringify(text.slice(0, 80)));
+      check("[r2 export] object URL revoked after the click", seen.revoked.length === 1 && seen.revoked[0] === "blob:test-1" && !document.querySelector("a[download]"));
+    } finally {
+      URL.createObjectURL = orig.create;
+      URL.revokeObjectURL = orig.revoke;
+      HTMLAnchorElement.prototype.click = orig.click;
+    }
+  }
+  {
+    // React wrapper: new props and the statechange event.
+    const R = await import("/src/react/index.js");
+    const FR = await import("react");
+    check("[r2 react] new props listed", ["specOverride", "rowKey", "locale", "formats", "hideChrome", "followLinks"].every((p) => R.GENUI_PROPS.includes(p)));
+    check("[r2 react] onStateChange event", R.GENUI_EVENTS.onStateChange?.includes("genui:statechange"));
+    const g = document.createElement("gen-ui");
+    stage.appendChild(g);
+    const got = [];
+    const inst = FR.mount((p) => R.useGenUI(p), { data: cleanRows, hideChrome: true, rowKey: "title", locale: "en-GB", onStateChange: (d) => got.push(d) });
+    inst.result.ref(g);
+    await until(() => g.spec && g.shadowRoot.querySelector(".mini-search"));
+    check("[r2 react] props reach the element", g.hideChrome === true && g.getAttribute("row-key") === "title" && g.locale === "en-GB");
+    const s = g.shadowRoot.querySelector(".mini-search");
+    s.value = "Second";
+    s.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    check("[r2 react] onStateChange receives view state", got.length >= 1 && got.at(-1).state?.query === "Second");
+    inst.render({ data: cleanRows });
+    await sleep(20);
+    check("[r2 react] removed boolean props reset", g.hideChrome === false && !g.hasAttribute("row-key"));
+    g.remove();
   }
 
   await sleep(50);
