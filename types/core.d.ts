@@ -323,10 +323,12 @@ export interface ComponentContext {
   el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, text?: unknown): HTMLElementTagNameMap[K];
   el(tag: string, cls?: string | null, text?: unknown): HTMLElement;
   fmt(value: unknown): string;
+  format?: (key: string, value: unknown) => string;
   /** An <img> for a safe image URL (http(s) image or data:image), else null. */
   img(src: unknown, alt?: unknown, cls?: string): HTMLImageElement | null;
   rowLinks(row: Row | null | undefined): Record<string, Crosslink> | null;
   onNavigate: ((detail: NavigateDetail) => void) | null;
+  viewState?: Record<string, unknown>;
   actionBar(row: Row): HTMLElement | null;
   /** Make a node select its row on click / Enter / Space. */
   selectable<T extends HTMLElement>(node: T, row: Row): T;

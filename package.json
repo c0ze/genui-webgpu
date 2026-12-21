@@ -15,6 +15,9 @@
       "components": [
         "types/components.d.ts"
       ],
+      "charts": [
+        "types/charts.d.ts"
+      ],
       "webgpu": [
         "types/webgpu.d.ts"
       ],
@@ -35,6 +38,10 @@
     "./components": {
       "types": "./types/components.d.ts",
       "import": "./src/components/index.js"
+    },
+    "./charts": {
+      "types": "./types/charts.d.ts",
+      "import": "./src/charts/index.js"
     },
     "./webgpu": {
       "types": "./types/webgpu.d.ts",

@@ -187,10 +187,10 @@ records itself. `resolveCrosslink()` fetches list links in parallel up to
 `errors` instead of failing the whole list.
 
 Foreign keys that are plain ids (`owner_id: 42`) become crosslinks too when
-you give `prepare()` a URL template for them:
+you give `prepare()` a URL template with `{value}`:
 
 ```js
-prepare(json, { links: { owner_id: "https://api.example.com/users/{owner_id}" } });
+prepare(json, { links: { owner_id: "https://api.example.com/users/{value}" } });
 ```
 
 ### Controlled mode and view state
@@ -216,16 +216,17 @@ The model only sees what `prepare()` infers. When you know better, say so:
 
 ```js
 prepare(json, {
-  fields: { price: { kind: "number" }, sku: { kind: "short text" } },
-  links: { owner_id: "https://api.example.com/users/{owner_id}" },
-  nullish: ["-", "TBD"],          // more placeholders read as empty
+  fields: { price: { kind: "number", format: "currency" }, sku: { kind: "short text", format: "id" }, email: { sensitive: true } },
+  links: { owner_id: "https://api.example.com/users/{value}" },
+  nullish: ["", "-", "TBD"],      // replaces the default placeholder list ([] disables nulling)
 });
 ```
 
-`fields` fixes a field's kind where inference guesses wrong, `links` adds
-foreign-key crosslinks and `nullish` extends the placeholder list ("unknown",
-"n/a", …). The element's `locale` and `formats` options control how numbers
-and dates are shown (for example `formats: { price: { style: "currency",
+`fields` overrides inferred kinds/formats, redacts `sensitive` samples from LLM
+prompts, hides `hidden` fields from the model and boosts `priority` fields into
+the 16-slot budget. `links` adds foreign-key crosslinks and `nullish` sets the
+placeholder list. The element's `locale` and `formats` options control how
+numbers and dates are shown (for example `formats: { price: { style: "currency",
 currency: "EUR" } }` with `Intl` options), so the model never has to.
 
 ### React

@@ -314,7 +314,7 @@ function renderBreadcrumbs(statusNodeOrText = "") {
     b.type = "button";
     b.className = "crumb-more";
     b.textContent = `Load all ${more.total}`;
-    b.title = `Fetch the remaining ${more.total - more.fetched} linked records`;
+    b.title = `Fetch the remaining ${more.total - (more.fetchedUrls ?? more.fetched)} linked URLs`;
     b.addEventListener("click", () => loadAll(more));
     host.insertBefore(b, statusEl);
   }
@@ -337,14 +337,18 @@ function jumpTo(index) {
 function crosslinkEntry(detail, res, targetLabel) {
   const failed = Array.isArray(res.errors) ? res.errors.length : 0;
   const host = (() => { try { return new URL(res.urls[0]).host; } catch { return "the API"; } })();
+  const doneUrls = Number.isFinite(res.fetchedUrls) ? res.fetchedUrls : res.fetched;
   return {
-    label: res.truncated ? `${targetLabel} (${res.fetched} of ${res.total})` : targetLabel,
+    label: res.truncated ? `${targetLabel} (${doneUrls} of ${res.total})` : targetLabel,
     data: res.data,
-    sourceText: res.urls.length === 1 ? res.urls[0] : `${res.fetched} of ${res.total} linked records from ${host}`,
+    sourceText: res.urls.length === 1
+      ? res.urls[0]
+      : `${res.fetched} linked record${res.fetched === 1 ? "" : "s"} (${doneUrls} of ${res.total} URLs) from ${host}`,
     detail,
     targetLabel,
     truncated: !!res.truncated,
     fetched: res.fetched,
+    fetchedUrls: doneUrls,
     total: res.total,
     note: failed ? `${failed} link${failed === 1 ? "" : "s"} failed to load` : "",
   };
@@ -789,7 +793,6 @@ function htmlSnippet(spec) {
 function reactSnippet(spec) {
   const p = snippetParts(spec);
   const lines = [
-    "import { useCallback } from \"react\";",
     "import { GenUI } from \"miniui-gen/react\";",
   ];
   if (p.chart) {
@@ -802,9 +805,8 @@ function reactSnippet(spec) {
     "",
     "export function View({ rows }) {",
     "  // Controlled mode: pin the spec on the element (no model call).",
-    "  const pin = useCallback((el) => { if (el) el.specOverride = spec; }, []);",
     "  return (",
-    `    <GenUI ref={pin} data={rows}${p.contract ? ` contract="${p.contract}"` : ""}${p.chart ? " registry={registry}" : p.custom ? " registry={myRegistry}" : ""} />`,
+    `    <GenUI data={rows} specOverride={spec}${p.contract ? ` contract="${p.contract}"` : ""}${p.chart ? " registry={registry}" : p.custom ? " registry={myRegistry}" : ""} />`,
     "  );",
     "}",
   );
