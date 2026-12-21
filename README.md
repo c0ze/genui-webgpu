@@ -18,7 +18,10 @@ the machine and nothing is billed per view.
   layout or corner radius.
 - **10 interactive components** (carousel, accordion, tabs, split panel,
   kanban, bento, data grid, timeline, cards, gallery) plus a KPI strip, a filter
-  bar and inline metric bars, and your own components next to them.
+  bar and inline metric bars, your own components next to them, and an optional
+  zero-dependency SVG charts pack (bar, line, distribution).
+- **Hypermedia.** Links between records (`/people/1/`, `homeworld`,
+  `owner_id`) become clickable crosslinks the viewer can follow.
 - **Safe.** The model writes data bindings, never markup. Every record value is
   set with `textContent`; image URLs are checked before an `<img>` is made.
 - **Zero runtime dependencies.** Native ES modules, no build step. WebLLM and
@@ -75,10 +78,15 @@ result lists, HTML in values) and lists what it repaired.
 | `schema-mode` | `positional`, `exact`, or omit for the model's default |
 | `auto-load` | load the model on first use instead of waiting for `engine.load()` |
 | `no-shadow` | render in light DOM instead of a shadow root |
+| `follow-links` | follow crosslinks in place instead of only emitting `genui:navigate` |
+| `row-key` | field that identifies a record, so selection survives data refreshes |
+| `hide-chrome` | drop the header (title, layout chips, status pill) for embedding |
 
-Properties: `data`, `actions`, `registry`, `engine`, `policy`, `onSelect`,
-`onAction`. Events (bubbling, composed): `genui:spec`, `genui:select`,
-`genui:action`, `genui:status`, `genui:error`.
+Properties: `data`, `actions`, `registry`, `engine`, `policy`, `specOverride`,
+`onSelect`, `onAction`, `onNavigate`. Methods: `refresh()`, `regenerate()`,
+`exportSpec()`, `getViewState()`, `restoreViewState()`. Events (bubbling,
+composed): `genui:spec`, `genui:select`, `genui:action`, `genui:navigate`,
+`genui:status`, `genui:error`.
 
 ### JavaScript: contract, custom components, row actions
 
@@ -111,12 +119,114 @@ el.actions = [
 el.addEventListener("genui:select", (e) => openDetail(e.detail.row));
 el.addEventListener("genui:action", (e) => console.log(e.detail.action, e.detail.row));
 el.data = await (await fetch("/api/runs")).json();
-await genui.engine.load();   // the best model this origin can serve
+genui.engine.load();         // the best model this origin can serve
 ```
+
+The rules' view is on screen at once. There is no need to `await` the load
+before setting `data`: a `<gen-ui>` with an engine attached upgrades itself to
+the model's spec when that engine finishes loading. Call `el.refresh()` to
+redraw (the spec cache answers if it can) or `el.regenerate()` to ask the
+model for a fresh spec for the same data and hint.
 
 Registered components join the layout enum in the grammar and get a line in
 the prompt, so the model can choose them like built-ins (only for data their
 `when` accepts).
+
+### SVG charts (optional)
+
+```js
+import { createRegistry } from "miniui-gen/core";
+import { registerCharts } from "miniui-gen/charts";
+
+el.registry = registerCharts(createRegistry());   // or registerCharts(genui.registry)
+```
+
+Three custom components, no dependencies, one 40 kB unminified module:
+
+| name | draws | offered to the model when |
+|---|---|---|
+| `bar_chart` | `metric_field` (else the first non-id number) per `primary` label; horizontal for long labels | ≥ 2 rows and a numeric field |
+| `line_chart` | smooth line + tinted area of `metric_field` (else up to two numeric fields, with a legend) over `date` | ≥ 3 rows, a date field and a numeric field |
+| `distribution` | count per category of `group_by`, `badge` or a 2–12 value text field, with the average `metric_field` | a low-cardinality text or boolean field |
+
+Charts are built with `createElementNS` and `textContent` only and styled
+through the CSSOM with the root's `--ds-*` tokens, so they follow all six
+design axes, dark mode and a strict CSP. Every chart is a `role="figure"` with
+an `aria-label`, an SVG `<title>`/`<desc>`, keyboard-navigable marks (one Tab
+stop, arrow keys, Enter/Space to select) and a collapsible "View data table".
+Clicking a bar or point selects its record (`genui:select`); a distribution
+category dispatches `genui:chart-select` with the category's rows.
+`registerCharts(registry, { only, override, bar, line, distribution })` picks
+charts and tunes them (`maxBars`, `orientation`, `maxPoints`, `maxGroups`).
+
+### Hypermedia crosslinks
+
+APIs link records by URL (SWAPI's `homeworld`, PokeAPI's `url`, Rick and
+Morty's `episode` lists). `prepare()` notices them and the components draw them
+as crosslink chips: one link, or "16 films" for a list. Clicking one never
+navigates the page; it reports where the link goes.
+
+```js
+import { rowLinks, resolveCrosslink } from "miniui-gen/core";
+
+rowLinks(row);   // { homeworld: { type: "single", url, label }, films: { type: "list", urls, items, … } }
+
+el.addEventListener("genui:navigate", async (e) => {
+  const res = await resolveCrosslink(e.detail, { limit: 16, concurrency: 6 });
+  if (res.kind === "data") el.data = res.data;             // res.truncated, res.total, res.errors
+  else window.open(res.url, "_blank", "noopener");          // an HTML page, not JSON
+});
+```
+
+`onNavigate` (element property or React prop) receives the same
+detail: `field`, `label`, `type`, `url`, `urls`, `row`, `rowLabel`, `index`.
+With `<gen-ui follow-links>` the element resolves the link and shows the linked
+records itself. `resolveCrosslink()` fetches list links in parallel up to
+`limit` (`truncated` says whether more exist), caches per URL when given a
+`cache` Map, honours an `AbortSignal`, and collects per-URL failures in
+`errors` instead of failing the whole list.
+
+Foreign keys that are plain ids (`owner_id: 42`) become crosslinks too when
+you give `prepare()` a URL template for them:
+
+```js
+prepare(json, { links: { owner_id: "https://api.example.com/users/{owner_id}" } });
+```
+
+### Controlled mode and view state
+
+```js
+el.specOverride = savedSpec;   // render exactly this spec: no rules, no model call
+el.specOverride = null;        // back to rules + model
+const spec = el.exportSpec();  // the spec on screen, a plain JSON copy to save or edit
+el.regenerate();               // ask the model again (bypasses the spec cache)
+
+const state = el.getViewState();   // search text, facet, sort direction, selected row
+el.restoreViewState(state);        // e.g. after navigating back
+```
+
+`row-key="id"` names the field that identifies a record, so the selection
+(and a restored view state) follows the record rather than its position. Pair
+`specOverride` with `hide-chrome` to embed a fixed, hand-tuned view. The
+playground's **Spec studio** drawer edits, applies and exports specs this way.
+
+### Field semantics, locale and formats
+
+The model only sees what `prepare()` infers. When you know better, say so:
+
+```js
+prepare(json, {
+  fields: { price: { kind: "number" }, sku: { kind: "short text" } },
+  links: { owner_id: "https://api.example.com/users/{owner_id}" },
+  nullish: ["-", "TBD"],          // more placeholders read as empty
+});
+```
+
+`fields` fixes a field's kind where inference guesses wrong, `links` adds
+foreign-key crosslinks and `nullish` extends the placeholder list ("unknown",
+"n/a", …). The element's `locale` and `formats` options control how numbers
+and dates are shown (for example `formats: { price: { style: "currency",
+currency: "EUR" } }` with `Intl` options), so the model never has to.
 
 ### React
 
@@ -187,8 +297,9 @@ corners, accent: #e11d48, never use carousel" is parsed into the same locks.
 | import | contents |
 |---|---|
 | `miniui-gen` | everything, plus `createGenUI()` |
-| `miniui-gen/core` | `prepare`, `schemaSignature`, contracts (`compilePolicy`, `defineContract`, `hashPolicy`), `createRegistry`, `layoutSchema`, `prompt`, `tidy`, `heuristic`, `encodePositional` / `decodePositional`. Runs in Node and workers. |
+| `miniui-gen/core` | `prepare`, `rowLinks`, `resolveCrosslink`, `schemaSignature`, contracts (`compilePolicy`, `defineContract`, `hashPolicy`), `createRegistry`, `layoutSchema`, `prompt`, `tidy`, `heuristic`, `encodePositional` / `decodePositional`. Runs in Node and workers. |
 | `miniui-gen/components` | `renderSpec`, `GenUIElement`, `registerGenUIElement` |
+| `miniui-gen/charts` | `registerCharts`, `barChart`, `lineChart`, `distributionChart`, `CHART_COMPONENTS` (optional SVG charts) |
 | `miniui-gen/webgpu` | `createEngine`, `GenUIEngine`, `SpecCache`, `DEFAULT_MODELS` |
 | `miniui-gen/react` | `GenUI`, `useGenUI` |
 | `miniui-gen/styles.css` | the component styles, if you render without `<gen-ui>` |
@@ -322,7 +433,10 @@ The playground covers every feature: six sample datasets, eight live public
 APIs (SWAPI, swapi.tech, Studio Ghibli, Rick and Morty, TVmaze, Open Library,
 PokeAPI, Open-Meteo), five broken inputs, pasted JSON/CSV, style contracts and
 free-text rules with the resulting locks, schema mode, the spec cache, row
-actions with a live event log, and a custom `stat_cards` component.
+actions with a live event log, crosslink breadcrumbs with "Load all N", a
+custom `stat_cards` component next to the SVG charts pack, and a **Spec
+studio** that edits the rendered spec, applies it as an override and copies
+it as JSON, an HTML snippet or a React snippet.
 
 ## Tests
 
@@ -332,8 +446,8 @@ npm run pack:check  # what npm would publish
 ```
 
 CI runs both on Node 22 and 24, with `REQUIRE_CHROME=1` so the headless
-Chrome suite (`test/dom.test.mjs`) fails instead of skipping when no browser is
-found. The Pages workflow publishes `demo/`, `src/` and `types/` with a
+Chrome suites (`test/dom.test.mjs`, `test/charts.test.mjs`) fail instead of
+skipping when no browser is found. The Pages workflow publishes `demo/`, `src/` and `types/` with a
 redirect from the site root to `demo/`.
 
 ## Repository

@@ -4,20 +4,40 @@
 //
 // Frame 1 shows the instant rules spec (heuristic); if an engine is attached
 // (ready, or `auto-load` set) the model's spec replaces it when it arrives.
-// A monotonic run sequence drops replies that were overtaken by newer input.
+// A monotonic run sequence drops replies that were overtaken by newer input,
+// and a data sequence makes sure a run never renders data `src`/`data` no
+// longer point at.
 //
 // Attributes: src, contract, custom-prompt, hint, model, layout, schema-mode,
-//             auto-load, no-shadow
-// Properties: data, actions, registry, engine, policy, onSelect, onAction, onNavigate
+//             auto-load, no-shadow, row-key, locale, hide-chrome, follow-links
+// Properties: data, actions, registry, engine, policy, formats, rowKey,
+//             specOverride, onSelect, onAction, onNavigate
+// Methods:    refresh(), reload(), regenerate(), exportSpec(), getViewState(),
+//             restoreViewState(), back(), jumpTo()
 // Events (bubbling, composed): genui:spec, genui:select, genui:action,
-//             genui:navigate, genui:status, genui:error
-import { ContractError, compilePolicy, heuristic, layoutChoices, prepare, tidy } from "../core/index.js";
+//             genui:navigate (cancelable), genui:status, genui:error,
+//             genui:statechange
+import {
+  ContractError,
+  compilePolicy,
+  hashPolicy,
+  heuristic,
+  layoutChoices,
+  prepare,
+  resolveCrosslink,
+  schemaSignature,
+  stableStringify,
+  tidy,
+} from "../core/index.js";
 import { LAYOUTS, renderSpec } from "./render.js";
 
-const ATTRIBUTES = ["src", "contract", "custom-prompt", "hint", "model", "layout", "schema-mode", "auto-load", "no-shadow"];
+const ATTRIBUTES = [
+  "src", "contract", "custom-prompt", "hint", "model", "layout", "schema-mode", "auto-load", "no-shadow",
+  "row-key", "locale", "hide-chrome", "follow-links",
+];
 
 // What a change invalidates, from cheapest to most expensive.
-const RENDER = 1;    // re-render the current spec (actions, callbacks)
+const RENDER = 1;    // re-render the current spec (actions, formats, ...)
 const GENERATE = 2;  // new heuristic + engine run (hint, layout, engine, ...)
 const POLICY = 3;    // recompile the style policy, then generate
 const DATA = 4;      // reload/re-prepare the data, then everything
@@ -32,7 +52,13 @@ const ATTR_LEVEL = {
   "schema-mode": GENERATE,
   "auto-load": GENERATE,
   "no-shadow": RENDER,
+  "row-key": RENDER,
+  locale: RENDER,
+  "hide-chrome": RENDER,
+  "follow-links": RENDER,
 };
+
+const LINK_CACHE_MAX = 64;
 
 // Importing this module outside a browser (SSR, node --check, tooling) must not throw.
 const Base = globalThis.HTMLElement ?? class {};
@@ -97,7 +123,18 @@ function statusFor(res) {
   return { state: "model", text: label };
 }
 
+const clone = (v) => (v === null || v === undefined ? null : JSON.parse(JSON.stringify(v)));
+const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
 let cssSheet = null; // shared constructable sheet when cssText is provided
+const registryIds = new WeakMap();
+let registryUid = 0;
+const identity = (obj) => {
+  if (!obj || (typeof obj !== "object" && typeof obj !== "function")) return 0;
+  let id = registryIds.get(obj);
+  if (!id) { id = ++registryUid; registryIds.set(obj, id); }
+  return id;
+};
 
 export class GenUIElement extends Base {
   static get observedAttributes() { return ATTRIBUTES; }
@@ -112,6 +149,9 @@ export class GenUIElement extends Base {
   #registry = null;
   #engine = null;
   #policy = null;
+  #formats = null;
+  #rowKeyFn = null;
+  #override = null;
   #onSelect = null;
   #onAction = null;
   #onNavigate = null;
@@ -119,23 +159,43 @@ export class GenUIElement extends Base {
   #mounted = false;
   #view = null;
   #renderHandle = null;
+  #drawn = null;          // { prepared, policy, specText } of the view on screen
   #level = 0;
   #queued = false;
   #runSeq = 0;
+  #dataSeq = 0;           // bumped whenever the data source changes
   #busy = false;
   #interrupted = false;
   #fetchAbort = null;
+  #srcFlight = null;      // { url, promise } of the src fetch in flight
   #srcCache = { url: null, input: undefined };
-  #prepared = null;
+  #prepared = null;       // { rows, desc, fixes, seq }
   #activePolicy = null;
   #spec = null;
   #specSource = null;
   #status = null;
+  #viewState = {};
+  #blockReuse = false;
+  #fresh = false;
+  #lastGen = null;        // { key, spec, source, status } of the last model/cache spec
+  #lastRunAsked = false;
+  #upgradeOnIdle = false;
+  #engineListener = null;
+  #engineSubscribed = null;
+  #nav = [];              // followed crosslinks: [{ label, url, urls, data, returnView }]
+  #navRootLabel = "";
+  #navAbort = null;
+  #navSeq = 0;
+  #linkCache = new Map();
 
   // ---- properties ----------------------------------------------------------
 
   get data() { return this.#data; }
-  set data(v) { this.#data = v; this.#invalidate(DATA); }
+  set data(v) {
+    this.#data = v;
+    this.#resetNav();
+    this.#invalidate(DATA);
+  }
 
   get actions() { return this.#actions; }
   set actions(v) { this.#actions = Array.isArray(v) ? v : []; this.#invalidate(RENDER); }
@@ -144,19 +204,53 @@ export class GenUIElement extends Base {
   set registry(v) { this.#registry = v || null; this.#invalidate(GENERATE); }
 
   get engine() { return this.#engine; }
-  set engine(v) { this.#engine = v || null; this.#invalidate(GENERATE); }
+  set engine(v) {
+    const next = v || null;
+    if (next === this.#engine) return;
+    this.#unsubscribeEngine();
+    this.#engine = next;
+    if (this.isConnected) this.#subscribeEngine();
+    this.#blockReuse = true;
+    this.#invalidate(GENERATE);
+  }
 
   get policy() { return this.#policy; }
   set policy(v) { this.#policy = v || null; this.#invalidate(POLICY); }
 
+  // Per-field display formats: { field: "year" | "id" | "currency:EUR" | fn | Intl options }.
+  get formats() { return this.#formats; }
+  set formats(v) { this.#formats = isPlainObject(v) ? v : null; this.#invalidate(RENDER); }
+
+  // A field name (mirrors the row-key attribute) or (row, index) => key.
+  get rowKey() { return this.#rowKeyFn ?? this.getAttribute("row-key"); }
+  set rowKey(v) {
+    if (typeof v === "function") {
+      this.#rowKeyFn = v;
+      this.removeAttribute("row-key");
+      this.#invalidate(RENDER);
+    } else {
+      this.#rowKeyFn = null;
+      this.#setAttr("row-key", v);
+      this.#invalidate(RENDER);
+    }
+  }
+
+  // A spec (partial or full) that wins over rules and model; null clears it.
+  get specOverride() { return this.#override; }
+  set specOverride(v) {
+    this.#override = isPlainObject(v) ? clone(v) : null;
+    this.#invalidate(GENERATE);
+  }
+
+  // Callbacks are read when an event happens: setting one never re-renders.
   get onSelect() { return this.#onSelect; }
-  set onSelect(fn) { this.#onSelect = typeof fn === "function" ? fn : null; this.#invalidate(RENDER); }
+  set onSelect(fn) { this.#onSelect = typeof fn === "function" ? fn : null; }
 
   get onAction() { return this.#onAction; }
-  set onAction(fn) { this.#onAction = typeof fn === "function" ? fn : null; this.#invalidate(RENDER); }
+  set onAction(fn) { this.#onAction = typeof fn === "function" ? fn : null; }
 
   get onNavigate() { return this.#onNavigate; }
-  set onNavigate(fn) { this.#onNavigate = typeof fn === "function" ? fn : null; this.#invalidate(RENDER); }
+  set onNavigate(fn) { this.#onNavigate = typeof fn === "function" ? fn : null; }
 
   // Read-only state for hosts and tests.
   get spec() { return this.#spec; }
@@ -165,6 +259,10 @@ export class GenUIElement extends Base {
   get rows() { return this.#prepared?.rows ?? []; }
   get fixes() { return this.#prepared?.fixes ?? []; }
   get activePolicy() { return this.#activePolicy; }
+  // Followed crosslinks, oldest first (empty at the root data).
+  get navStack() {
+    return this.#nav.map(({ label, url, urls }) => ({ label, url, urls: urls.slice() }));
+  }
 
   // Attribute mirrors.
   get src() { return this.getAttribute("src"); }
@@ -181,8 +279,14 @@ export class GenUIElement extends Base {
   set layout(v) { this.#setAttr("layout", v); }
   get schemaMode() { return this.getAttribute("schema-mode"); }
   set schemaMode(v) { this.#setAttr("schema-mode", v); }
+  get locale() { return this.getAttribute("locale"); }
+  set locale(v) { this.#setAttr("locale", v); }
   get autoLoad() { return this.hasAttribute("auto-load"); }
   set autoLoad(v) { this.toggleAttribute("auto-load", !!v); }
+  get hideChrome() { return this.hasAttribute("hide-chrome"); }
+  set hideChrome(v) { this.toggleAttribute("hide-chrome", !!v); }
+  get followLinks() { return this.hasAttribute("follow-links"); }
+  set followLinks(v) { this.toggleAttribute("follow-links", !!v); }
 
   #setAttr(name, v) {
     if (v === null || v === undefined || v === false) this.removeAttribute(name);
@@ -193,7 +297,7 @@ export class GenUIElement extends Base {
 
   // Upgrade properties set before the element was defined (they shadow the accessors).
   #upgradeProps() {
-    for (const p of ["data", "actions", "registry", "engine", "policy", "onSelect", "onAction", "onNavigate"]) {
+    for (const p of ["data", "actions", "registry", "engine", "policy", "formats", "rowKey", "specOverride", "onSelect", "onAction", "onNavigate"]) {
       if (Object.prototype.hasOwnProperty.call(this, p)) {
         const v = this[p];
         delete this[p];
@@ -207,6 +311,7 @@ export class GenUIElement extends Base {
       this.#upgradeProps();
       this.#mount();
     }
+    this.#subscribeEngine();
     if (!this.#prepared) this.#invalidate(DATA);
     else if (this.#interrupted) this.#invalidate(GENERATE);
     else if (this.#level) this.#invalidate(this.#level);
@@ -220,19 +325,66 @@ export class GenUIElement extends Base {
     this.#busy = false;
     this.#fetchAbort?.abort();
     this.#fetchAbort = null;
+    this.#srcFlight = null;
+    this.#navAbort?.abort();
+    this.#navAbort = null;
+    this.#unsubscribeEngine();
   }
 
   attributeChangedCallback(name, oldValue, newValue) {
     if (oldValue === newValue) return;
+    if (name === "src") this.#resetNav();
     this.#invalidate(ATTR_LEVEL[name] ?? RENDER);
   }
 
   // Re-run rules + engine for the current data (e.g. after the engine finished loading).
-  refresh() { return this.#invalidate(GENERATE); }
+  refresh() {
+    this.#blockReuse = true;
+    return this.#invalidate(GENERATE);
+  }
 
   // Force a reload of `src` (cached input is dropped).
   reload() {
     this.#srcCache = { url: null, input: undefined };
+    this.#blockReuse = true;
+    return this.#invalidate(DATA);
+  }
+
+  // Ask the engine again, past its spec cache. An active specOverride stays on
+  // screen; the fresh spec shows once the override is cleared.
+  regenerate() {
+    this.#fresh = true;
+    this.#blockReuse = true;
+    return this.#invalidate(GENERATE);
+  }
+
+  // A plain JSON copy of the spec on screen (or null).
+  exportSpec() { return clone(this.#spec); }
+
+  getViewState() {
+    return this.#renderHandle?.getViewState?.() ?? { ...this.#viewState };
+  }
+
+  restoreViewState(state) {
+    this.#viewState = isPlainObject(state) ? { ...state } : {};
+    // The restored selection wins over the row selected on screen.
+    this.#renderHandle = null;
+    this.#emit("genui:statechange", { state: { ...this.#viewState }, restored: true });
+    return this.#invalidate(RENDER);
+  }
+
+  // Crosslink navigation (follow-links): back one step, or to a depth (0 = root data).
+  back() { return this.jumpTo(this.#nav.length - 1); }
+
+  jumpTo(index) {
+    const depth = Math.floor(Number(index));
+    if (!Number.isFinite(depth) || depth < 0 || depth >= this.#nav.length) return Promise.resolve();
+    this.#navAbort?.abort();
+    this.#navAbort = null;
+    this.#navSeq++;
+    const returnView = this.#nav[depth].returnView;
+    this.#nav = this.#nav.slice(0, depth);
+    this.#viewState = returnView ? { ...returnView } : {};
     return this.#invalidate(DATA);
   }
 
@@ -297,9 +449,47 @@ export class GenUIElement extends Base {
     return link;
   }
 
+  // ---- engine readiness ---------------------------------------------------------
+
+  // A rules view upgrades by itself when the attached engine becomes ready.
+  #subscribeEngine() {
+    const engine = this.#engine;
+    if (!engine || typeof engine.addEventListener !== "function" || this.#engineSubscribed === engine) return;
+    this.#unsubscribeEngine();
+    const listener = (e) => {
+      if (e?.detail?.state !== "ready" || !this.isConnected) return;
+      if (this.#busy) { this.#upgradeOnIdle = true; return; }
+      this.#maybeAutoUpgrade();
+    };
+    try {
+      engine.addEventListener("status", listener);
+      this.#engineListener = listener;
+      this.#engineSubscribed = engine;
+    } catch { /* not an EventTarget after all */ }
+  }
+
+  #unsubscribeEngine() {
+    const engine = this.#engineSubscribed;
+    if (engine && this.#engineListener && typeof engine.removeEventListener === "function") {
+      try { engine.removeEventListener("status", this.#engineListener); } catch { /* ignore */ }
+    }
+    this.#engineSubscribed = null;
+    this.#engineListener = null;
+    this.#upgradeOnIdle = false;
+  }
+
+  #maybeAutoUpgrade() {
+    this.#upgradeOnIdle = false;
+    if (!this.#engine || this.#busy || this.#lastRunAsked || this.#override) return;
+    if (!this.#prepared || this.#specSource !== "rules") return;
+    this.#blockReuse = true;
+    this.#invalidate(GENERATE);
+  }
+
   // ---- update scheduling ------------------------------------------------------
 
   #invalidate(level) {
+    if (level >= DATA) this.#dataSeq++;
     this.#level = Math.max(this.#level, level);
     if (this.#queued) return this.#pending;
     this.#queued = true;
@@ -316,6 +506,20 @@ export class GenUIElement extends Base {
 
   #pending = Promise.resolve();
 
+  // Everything a generated spec depends on besides the data values.
+  #genKey(desc, policy, hint, schemaMode) {
+    return stableStringify({
+      sig: schemaSignature(desc),
+      policy: hashPolicy(policy),
+      hint,
+      schemaMode: schemaMode || null,
+      layout: this.getAttribute("layout") || null,
+      model: this.getAttribute("model") || null,
+      registry: identity(this.#registry),
+      engine: identity(this.#engine),
+    });
+  }
+
   async #update(level) {
     if (level <= RENDER) {
       this.#draw();
@@ -323,22 +527,39 @@ export class GenUIElement extends Base {
     }
     const seq = ++this.#runSeq;
     const stale = () => seq !== this.#runSeq;
+    const allowReuse = !this.#blockReuse;
+    this.#blockReuse = false;
+    const fresh = this.#fresh;
+    this.#fresh = false;
     this.#busy = true;
+    let phase = "prepare";
     try {
-      if (level >= DATA || !this.#prepared) {
+      // Data the screen does not show yet (src/data changed, maybe while an
+      // earlier run was in flight) is always loaded first, whatever else changed.
+      if (!this.#prepared || this.#prepared.seq !== this.#dataSeq) {
+        const top = this.#nav.at(-1);
+        if (top?.external) {
+          // A followed link that is a web page: keep offering to open it.
+          this.#clearView();
+          this.#prepared = null;
+          this.#showExternal(top.external);
+          return;
+        }
+        const dataSeq = this.#dataSeq;
         const input = await this.#input();
         if (stale()) return;
         if (input === undefined) {
+          this.#clearView();
           this.#prepared = null;
-          this.#spec = null;
           this.#showState("mini-empty", "No data", "Set the src attribute or the data property.");
           return;
         }
-        this.#prepared = prepare(input);
+        const prepared = prepare(input);
+        this.#prepared = { ...prepared, seq: dataSeq };
       }
       const { rows, desc } = this.#prepared;
       if (!rows.length || !desc.length) {
-        this.#spec = null;
+        this.#clearView();
         this.#showState("mini-empty", "No records found", "The data has no rows this view can show.");
         this.#setStatus({ state: "rules", text: "no rows" });
         return;
@@ -352,9 +573,11 @@ export class GenUIElement extends Base {
       const autoLoad = this.hasAttribute("auto-load");
       const remote = hasRemoteFallback(engine);
       const willAsk = !!engine && (state === "ready" || autoLoad || remote);
+      this.#lastRunAsked = willAsk;
 
       // A contract the data (or the layout pin) cannot meet is an error state,
       // never a silent fallback to layouts the contract did not allow.
+      phase = "contract";
       let policy, rulesSpec;
       try {
         if (level >= POLICY || !this.#activePolicy) this.#activePolicy = this.#compilePolicy(desc, rows);
@@ -366,6 +589,38 @@ export class GenUIElement extends Base {
         this.#spec = null;
         throw error;
       }
+      const genKey = this.#genKey(desc, policy, hint, schemaMode);
+
+      // A controlled spec wins over rules and model.
+      if (this.#override) {
+        phase = "override";
+        const base = this.#lastGen?.key === genKey ? this.#lastGen.spec : rulesSpec;
+        const merged = { ...base, ...this.#override, design: { ...(base.design || {}), ...(this.#override.design || {}) } };
+        const spec = this.#forceLayout(tidy(merged, desc, rows, policy, { registry }));
+        this.#show(spec, "override", { state: "override", text: "override" });
+        this.#emit("genui:spec", { spec, source: "override", cached: false, ms: 0 });
+        if (fresh && willAsk) {
+          // regenerate() under an override: refresh the model spec underneath.
+          phase = "generate";
+          const res = await this.#generate(engine, { desc, rows, hint, policy, registry, schemaMode }, true, autoLoad, state, remote, stale);
+          if (!res || stale()) return;
+          const next = this.#forceLayout(tidy(res.spec, desc, rows, policy, { registry }));
+          this.#lastGen = { key: genKey, spec: next, source: res.source === "rules" ? "rules" : res.cached ? "cache" : "model", status: statusFor(res) };
+        }
+        return;
+      }
+
+      // Same data shape, contract, hint and engine as the spec on screen came
+      // from (a data refresh): keep that spec instead of flashing back to rules.
+      if (allowReuse && !fresh && this.#lastGen?.key === genKey) {
+        phase = "generate";
+        const spec = this.#forceLayout(tidy(this.#lastGen.spec, desc, rows, policy, { registry }));
+        this.#show(spec, this.#lastGen.source, this.#lastGen.status);
+        this.#emit("genui:spec", { spec, source: this.#lastGen.source, cached: true, ms: 0, reused: true });
+        this.#lastRunAsked = true;
+        return;
+      }
+
       const askText = state === "ready" ? "rules · upgrading…"
         : autoLoad ? "rules · loading model…"
         : "rules · asking remote…";
@@ -373,11 +628,13 @@ export class GenUIElement extends Base {
         ? { state: "upgrading", text: askText }
         : { state: "rules", text: engine ? "rules · model idle" : "rules" });
       this.#emit("genui:spec", { spec: rulesSpec, source: "rules", cached: false, ms: 0 });
+      phase = "generate";
       if (!willAsk) {
         if (engine && typeof engine.peekCache === "function") {
           const hit = await engine.peekCache({ desc, rows, hint, policy, registry, schemaMode });
           if (!stale() && hit?.spec) {
             const spec = this.#forceLayout(tidy(hit.spec, desc, rows, policy, { registry }));
+            this.#lastGen = { key: genKey, spec, source: "cache", status: statusFor(hit) };
             this.#show(spec, "cache", statusFor(hit));
             this.#emit("genui:spec", { spec, source: "cache", cached: true, ms: 0, raw: hit.model || hit.source });
           }
@@ -385,25 +642,13 @@ export class GenUIElement extends Base {
         return;
       }
 
-      if (state !== "ready" && autoLoad) {
-        try {
-          await loadEngine(engine, this.getAttribute("model") || undefined);
-        } catch (error) {
-          // No WebGPU (or the load failed): a remote fallback can still answer.
-          if (!remote) throw error;
-          if (stale()) return;
-          this.#emit("genui:error", { error, phase: "load" });
-        }
-        if (stale()) return;
-        this.#setStatus({ state: "upgrading", text: engineState(engine) === "ready" ? "rules · upgrading…" : "rules · asking remote…" });
-      }
-
-      const res = await engine.generate({ desc, rows, hint, policy, registry, schemaMode });
-      if (stale()) return;
-      if (!res || !res.spec || typeof res.spec !== "object") throw new Error("engine returned no spec");
+      const res = await this.#generate(engine, { desc, rows, hint, policy, registry, schemaMode }, fresh, autoLoad, state, remote, stale);
+      if (!res || stale()) return;
       const spec = this.#forceLayout(tidy(res.spec, desc, rows, policy, { registry }));
       const specSource = res.source === "rules" ? "rules" : res.cached ? "cache" : "model";
-      this.#show(spec, specSource, statusFor(res));
+      const status = statusFor(res);
+      if (specSource !== "rules") this.#lastGen = { key: genKey, spec, source: specSource, status };
+      this.#show(spec, specSource, status);
       this.#emit("genui:spec", {
         spec,
         source: specSource,
@@ -416,33 +661,87 @@ export class GenUIElement extends Base {
     } catch (error) {
       if (stale()) return;
       const contract = error instanceof ContractError || error?.name === "ContractError";
-      this.#setStatus({ state: "error", text: this.#spec ? "rules · model failed" : contract ? "contract error" : "error" });
-      if (!this.#spec) {
-        this.#showState("mini-error", contract ? "This style contract cannot show this data" : "Could not build this view", error?.message || String(error));
+      if (contract) phase = "contract";
+      if (phase === "prepare") {
+        // Never leave the old rows on screen under a new source.
+        this.#clearView();
+        this.#prepared = null;
+        this.#setStatus({ state: "error", text: "error" });
+        this.#showState("mini-error", "Could not load this data", error?.message || String(error));
+      } else {
+        this.#setStatus({ state: "error", text: this.#spec ? "rules · model failed" : contract ? "contract error" : "error" });
+        if (!this.#spec) {
+          this.#showState("mini-error", contract ? "This style contract cannot show this data" : "Could not build this view", error?.message || String(error));
+        }
       }
-      this.#emit("genui:error", { error, phase: contract ? "contract" : this.#spec ? "generate" : "prepare" });
+      this.#emit("genui:error", { error, phase });
     } finally {
-      if (!stale()) this.#busy = false;
+      if (!stale()) {
+        this.#busy = false;
+        if (this.#upgradeOnIdle) this.#maybeAutoUpgrade();
+      }
     }
   }
 
+  // Load the engine when needed, then ask it. Null when the run went stale.
+  async #generate(engine, args, fresh, autoLoad, state, remote, stale) {
+    if (state !== "ready" && autoLoad) {
+      try {
+        await loadEngine(engine, this.getAttribute("model") || undefined);
+      } catch (error) {
+        // No WebGPU (or the load failed): a remote fallback can still answer.
+        if (!remote) throw error;
+        if (stale()) return null;
+        this.#emit("genui:error", { error, phase: "load" });
+      }
+      if (stale()) return null;
+      if (this.#specSource !== "override") {
+        this.#setStatus({ state: "upgrading", text: engineState(engine) === "ready" ? "rules · upgrading…" : "rules · asking remote…" });
+      }
+    }
+    const res = await engine.generate(fresh ? { ...args, cache: "reload", bypassCache: true } : args);
+    if (stale()) return null;
+    if (!res || !res.spec || typeof res.spec !== "object") throw new Error("engine returned no spec");
+    return res;
+  }
+
+  #clearView() {
+    this.#spec = null;
+    this.#specSource = null;
+    this.#renderHandle = null;
+    this.#drawn = null;
+  }
+
   async #input() {
+    const top = this.#nav.at(-1);
+    if (top) return top.data;
     if (this.#data !== undefined && this.#data !== null) return this.#data;
     const src = this.getAttribute("src");
     if (!src) return undefined;
     const url = new URL(src, document.baseURI).href;
     if (this.#srcCache.url === url) return this.#srcCache.input;
+    // A run for the same URL joins the fetch in flight instead of restarting it.
+    if (this.#srcFlight?.url === url) return this.#srcFlight.promise;
     this.#fetchAbort?.abort();
     const ctl = typeof AbortController === "function" ? new AbortController() : null;
     this.#fetchAbort = ctl;
     this.#setStatus({ state: "loading", text: "fetching…" });
-    const res = await fetch(url, { signal: ctl?.signal, headers: { accept: "application/json, text/plain;q=0.9, */*;q=0.5" } });
-    if (!res.ok) throw new Error(`${new URL(url).host || "src"} answered ${res.status}`);
-    // Text, not res.json(): prepare() repairs loose JSON, JSON lines and CSV.
-    const input = await res.text();
-    if (this.#fetchAbort === ctl) this.#fetchAbort = null;
-    this.#srcCache = { url, input };
-    return input;
+    const promise = (async () => {
+      const res = await fetch(url, { signal: ctl?.signal, headers: { accept: "application/json, text/plain;q=0.9, */*;q=0.5" } });
+      if (!res.ok) throw new Error(`${new URL(url).host || "src"} answered ${res.status}`);
+      // Text, not res.json(): prepare() repairs loose JSON, JSON lines and CSV.
+      return res.text();
+    })();
+    const flight = { url, promise };
+    this.#srcFlight = flight;
+    try {
+      const input = await promise;
+      if (this.#srcFlight === flight) this.#srcCache = { url, input };
+      return input;
+    } finally {
+      if (this.#srcFlight === flight) this.#srcFlight = null;
+      if (this.#fetchAbort === ctl) this.#fetchAbort = null;
+    }
   }
 
   // The contract's policy, with a `layout` pin applied. A pin the contract
@@ -485,13 +784,141 @@ export class GenUIElement extends Base {
     return LAYOUTS.includes(layout) || custom ? { ...spec, layout } : spec;
   }
 
+  // ---- crosslink navigation (follow-links) ---------------------------------------
+
+  #resetNav() {
+    if (!this.#nav.length && !this.#navAbort) return;
+    this.#navAbort?.abort();
+    this.#navAbort = null;
+    this.#navSeq++;
+    const rootView = this.#nav[0]?.returnView;
+    this.#nav = [];
+    if (rootView) this.#viewState = { ...rootView };
+  }
+
+  // A crosslink was clicked. Returns true when the click is handled in-app
+  // (a host listener, onNavigate or follow-links), so an <a href> must not open.
+  #navigate(detail) {
+    try { this.#onNavigate?.(detail); } catch (error) { this.#emit("genui:error", { error, phase: "navigate" }); }
+    const ev = new CustomEvent("genui:navigate", { detail, bubbles: true, composed: true, cancelable: true });
+    this.dispatchEvent(ev);
+    const follow = this.hasAttribute("follow-links");
+    if (follow && !ev.defaultPrevented) this.#follow(detail);
+    return follow || ev.defaultPrevented || !!this.#onNavigate;
+  }
+
+  async #follow(detail) {
+    this.#navAbort?.abort();
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    this.#navAbort = ctl;
+    const seq = ++this.#navSeq;
+    const label = [detail.rowLabel, detail.label].filter(Boolean).join(" · ") || detail.url || "link";
+    this.#setStatus({ state: "loading", text: "following link…" });
+    try {
+      const res = await resolveCrosslink(detail, { signal: ctl?.signal, cache: this.#cacheView(), limit: 16 });
+      if (seq !== this.#navSeq) return;
+      if (!this.#nav.length) this.#navRootLabel = this.#spec?.title || "Start";
+      const frame = { label, url: detail.url, urls: (detail.urls || [detail.url]).slice(), returnView: this.getViewState() };
+      if (res.kind === "external") {
+        frame.data = null;
+        frame.external = res.url;
+        this.#nav = [...this.#nav, frame];
+        this.#clearView();
+        this.#prepared = null;
+        this.#showExternal(res.url);
+        this.#setStatus({ state: "rules", text: "external page" });
+        return;
+      }
+      frame.data = res.data;
+      this.#nav = [...this.#nav, frame];
+      this.#viewState = {};
+      await this.#invalidate(DATA);
+    } catch (error) {
+      if (seq !== this.#navSeq || error?.name === "AbortError") return;
+      this.#setStatus({ state: "error", text: "link failed" });
+      this.#emit("genui:error", { error, phase: "navigate", url: detail.url });
+    } finally {
+      if (this.#navAbort === ctl) this.#navAbort = null;
+    }
+  }
+
+  // A size-capped Map view for resolveCrosslink()'s URL cache.
+  #cacheView() {
+    const map = this.#linkCache;
+    return {
+      has: (k) => map.has(k),
+      get: (k) => map.get(k),
+      set: (k, v) => {
+        map.delete(k);
+        map.set(k, v);
+        while (map.size > LINK_CACHE_MAX) map.delete(map.keys().next().value);
+      },
+    };
+  }
+
+  #breadcrumbs() {
+    if (!this.#nav.length) return null;
+    const nav = document.createElement("nav");
+    nav.className = "mini-breadcrumbs";
+    nav.setAttribute("part", "breadcrumbs");
+    nav.setAttribute("aria-label", "Breadcrumbs");
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "mini-btn mini-btn-sm mini-crumb-back";
+    back.textContent = "← Back";
+    back.addEventListener("click", () => this.back());
+    nav.appendChild(back);
+    const ol = document.createElement("ol");
+    ol.className = "mini-crumbs";
+    const labels = [this.#navRootLabel || "Start", ...this.#nav.map((f) => f.label)];
+    labels.forEach((text, i) => {
+      const li = document.createElement("li");
+      li.className = "mini-crumb";
+      if (i === labels.length - 1) {
+        const cur = document.createElement("span");
+        cur.setAttribute("aria-current", "page");
+        cur.textContent = text;
+        li.appendChild(cur);
+      } else {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "mini-crumb-btn";
+        b.textContent = text;
+        b.addEventListener("click", () => this.jumpTo(i));
+        li.appendChild(b);
+      }
+      ol.appendChild(li);
+    });
+    nav.appendChild(ol);
+    return nav;
+  }
+
+  #showExternal(url) {
+    this.#showState("mini-empty", "This link is a web page, not data", url);
+    const box = this.#view?.querySelector(".mini-empty");
+    if (!box) return;
+    const a = document.createElement("a");
+    a.className = "mini-xref";
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = "Open in a new tab ↗";
+    box.appendChild(a);
+  }
+
   // ---- drawing ----------------------------------------------------------------
 
   #show(spec, source, status) {
+    const specText = stableStringify(spec);
+    const same = this.#renderHandle && this.#drawn
+      && this.#drawn.prepared === this.#prepared
+      && this.#drawn.policy === this.#activePolicy
+      && this.#drawn.specText === specText;
     this.#spec = spec;
     this.#specSource = source;
     this.#status = status;
-    this.#draw();
+    if (same) this.#renderHandle.setStatus(status);
+    else this.#draw(specText);
     this.#emit("genui:status", { ...status, source });
   }
 
@@ -501,13 +928,34 @@ export class GenUIElement extends Base {
     this.#emit("genui:status", { ...status, source: this.#specSource });
   }
 
-  #draw() {
+  #draw(specText) {
     if (!this.#view) return;
-    if (!this.#spec || !this.#prepared) return;
+    if (!this.#spec || !this.#prepared) {
+      // A state panel is on screen: keep its breadcrumbs current.
+      const crumbs = this.#breadcrumbs();
+      this.#view.querySelector(":scope > .mini-breadcrumbs")?.remove();
+      if (crumbs) this.#view.prepend(crumbs);
+      return;
+    }
     const rows = this.#prepared.rows;
     const prevSelected = this.#renderHandle?.selected;
+    const view = { ...this.#viewState };
+    // An index-based selection key only means something for the same rows.
+    if (typeof view.selectedKey === "string" && /^#\d+$/.test(view.selectedKey) && this.#drawn && this.#drawn.prepared !== this.#prepared) {
+      view.selectedKey = null;
+    }
+    const rowKey = this.#rowKeyFn ?? this.getAttribute("row-key") ?? undefined;
     this.#renderHandle = renderSpec(this.#spec, rows, this.#view, {
       selected: prevSelected && rows.includes(prevSelected) ? prevSelected : null,
+      viewState: view,
+      rowKey,
+      locale: this.getAttribute("locale") || undefined,
+      formats: this.#formats || undefined,
+      // Formats the data pipeline inferred rank below explicit ones and below
+      // the renderer's own confident year/id/date detection.
+      inferredFormats: isPlainObject(this.#prepared.formats) ? this.#prepared.formats : undefined,
+      hideChrome: this.hasAttribute("hide-chrome"),
+      hrefLinks: true,
       policy: this.#activePolicy,
       registry: this.#registry,
       actions: this.#actions,
@@ -520,19 +968,27 @@ export class GenUIElement extends Base {
         this.#onAction?.(detail);
         this.#emit("genui:action", detail);
       },
-      onNavigate: (detail) => {
-        this.#onNavigate?.(detail);
-        this.#emit("genui:navigate", detail);
+      onNavigate: (detail) => this.#navigate(detail),
+      onStateChange: (state) => {
+        this.#viewState = { ...state };
+        this.#emit("genui:statechange", { state: { ...state } });
       },
       onError: (error, info) => this.#emit("genui:error", { error, phase: "render", ...info }),
     });
+    this.#viewState = this.#renderHandle.getViewState();
+    this.#drawn = { prepared: this.#prepared, policy: this.#activePolicy, specText: specText ?? stableStringify(this.#spec) };
+    const crumbs = this.#breadcrumbs();
+    if (crumbs) this.#view.prepend(crumbs);
   }
 
   #showState(cls, title, detail) {
     if (!this.#view) return;
     this.#renderHandle = null;
+    this.#drawn = null;
     const view = this.#view;
     view.replaceChildren();
+    const crumbs = this.#breadcrumbs();
+    if (crumbs) view.appendChild(crumbs);
     const box = document.createElement("div");
     box.className = `${cls} mini-panel`;
     box.setAttribute("role", cls === "mini-error" ? "alert" : "status");

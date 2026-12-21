@@ -20,6 +20,7 @@ export const DEFAULT_TAG = "gen-ui";
 export const GENUI_PROPS = Object.freeze([
   "data", "src", "contract", "customPrompt", "hint", "model", "layout",
   "schemaMode", "actions", "registry", "engine", "policy",
+  "specOverride", "rowKey", "locale", "formats", "hideChrome", "followLinks",
 ]);
 
 // What a property goes back to when its prop is removed. The attribute
@@ -27,6 +28,7 @@ export const GENUI_PROPS = Object.freeze([
 const PROP_DEFAULTS = Object.freeze({
   data: undefined, src: null, contract: null, customPrompt: null, hint: null, model: null, layout: null,
   schemaMode: null, actions: [], registry: null, engine: null, policy: null,
+  specOverride: null, rowKey: null, locale: null, formats: null, hideChrome: false, followLinks: false,
 });
 
 const isDefined = (tagName) => typeof customElements !== "undefined" && !!customElements.get(tagName);
@@ -51,6 +53,7 @@ export const GENUI_EVENTS = Object.freeze({
   onNavigate: ["genui:navigate", "navigate"],
   onSpec: ["genui:spec", "spec"],
   onStatus: ["genui:status", "status"],
+  onStateChange: ["genui:statechange", "statechange"],
 });
 
 const definitions = new Map();
@@ -136,7 +139,12 @@ export function useGenUI(options = {}) {
         }
         if (cb === "onSpec") setSpec(detail?.spec ?? detail ?? null);
         if (cb === "onStatus") setStatus(detail ?? null);
-        latest.current[cb]?.(detail, e);
+        const fn = latest.current[cb];
+        // A handled crosslink stays in the app: the element then keeps an <a href>
+        // from opening. With followLinks the element follows it (call
+        // event.preventDefault() in the handler to stop that).
+        if (cb === "onNavigate" && typeof fn === "function" && e.cancelable && !latest.current.followLinks) e.preventDefault();
+        fn?.(detail, e);
       };
       for (const name of names) {
         element.addEventListener(name, handler);

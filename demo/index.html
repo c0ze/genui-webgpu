@@ -83,7 +83,7 @@
           <option value="exact">Exact keys</option>
         </select>
       </label>
-      <label class="check"><input id="custom" type="checkbox" checked><span>Register custom <code>stat_cards</code> component</span></label>
+      <label class="check"><input id="custom" type="checkbox" checked><span>Register custom components (<code>stat_cards</code> + SVG charts)</span></label>
       <label class="check"><input id="actions" type="checkbox" checked><span>Row actions (Inspect JSON, Flag item)</span></label>
     </fieldset>
 
@@ -115,9 +115,21 @@
     </nav>
     <gen-ui id="view" contract="auto"></gen-ui>
 
-    <details id="spec-panel" class="drawer">
-      <summary>Spec JSON</summary>
-      <pre id="spec"></pre>
+    <details id="spec-panel" class="drawer studio">
+      <summary>Spec studio <span class="fine">edit · apply · export</span> <span id="spec-override-badge" class="pill" data-state="cached" hidden>override active</span></summary>
+      <div class="studio-toolbar" role="toolbar" aria-label="Spec actions">
+        <button id="spec-apply" class="primary" type="button">Apply spec</button>
+        <button id="spec-reset" type="button">Reset override</button>
+        <span class="studio-sep" aria-hidden="true"></span>
+        <button id="copy-json" type="button">Copy JSON</button>
+        <button id="copy-html" type="button">Copy HTML snippet</button>
+        <button id="copy-react" type="button">Copy React snippet</button>
+        <span id="spec-feedback" class="fine studio-feedback" role="status" aria-live="polite"></span>
+      </div>
+      <label class="visually-hidden" for="spec-editor">Spec JSON</label>
+      <textarea id="spec-editor" rows="18" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="spec-help" placeholder="The rendered spec appears here."></textarea>
+      <p id="spec-error" class="studio-error" role="alert" hidden></p>
+      <p id="spec-help" class="fine">The editor follows each rendered spec until you edit it. <strong>Apply spec</strong> pins your JSON with <code>el.specOverride</code> (no model call); <strong>Reset override</strong> hands control back to the rules and the model. <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> applies.</p>
     </details>
     <details id="log-panel" class="drawer" open>
       <summary>Event log <span id="log-count" class="fine"></span></summary>

@@ -1018,3 +1018,120 @@ gen-ui:not([hidden]) { display: block; min-width: 0; }
   font-size: 11.5px;
   padding: 2px 7px;
 }
+/* Single crosslinks are real <a href> links when nothing handles them in-app. */
+:where(.miniui-root, [data-miniui-root]) a.mini-xref {
+  text-decoration: none;
+  cursor: pointer;
+}
+:where(.miniui-root, [data-miniui-root]) a.mini-xref:hover {
+  background: var(--ds-accent);
+  color: var(--ds-accent-ink);
+  border-color: var(--ds-accent);
+}
+:where(.miniui-root, [data-miniui-root]) a.mini-xref-title {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ds-accent) 55%, transparent);
+}
+:where(.miniui-root, [data-miniui-root]) a.mini-xref-title:hover {
+  background: transparent;
+  color: var(--ds-accent);
+  text-decoration-color: var(--ds-accent);
+}
+:where(.miniui-root, [data-miniui-root]) a.mini-xref:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+/* ---- Breadcrumbs (follow-links) ------------------------------------------ */
+:where(.miniui-root, [data-miniui-root]) .mini-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: var(--ds-gap);
+  font-size: 12.5px;
+}
+:where(.miniui-root, [data-miniui-root]) .mini-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+:where(.miniui-root, [data-miniui-root]) .mini-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ds-muted);
+}
+:where(.miniui-root, [data-miniui-root]) .mini-crumb + .mini-crumb::before {
+  content: "/";
+  opacity: 0.6;
+}
+:where(.miniui-root, [data-miniui-root]) .mini-crumb-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ds-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+:where(.miniui-root, [data-miniui-root]) .mini-crumb [aria-current="page"] {
+  color: var(--ds-text);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40ch;
+}
+
+/* ---- Filter bar extras: facet overflow, export, live count ----------------- */
+:where(.miniui-root, [data-miniui-root]) .mini-facet-select {
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface-2);
+  color: var(--ds-muted);
+  border: 1px solid var(--ds-line);
+  max-width: 22ch;
+}
+:where(.miniui-root, [data-miniui-root]) .mini-facet-select.is-active {
+  background: var(--ds-accent);
+  color: var(--ds-accent-ink);
+  border-color: var(--ds-accent);
+}
+:where(.miniui-root, [data-miniui-root]) .mini-export { display: inline-flex; gap: 4px; }
+:where(.miniui-root, [data-miniui-root]) .mini-match-count {
+  font-size: 11.5px;
+  color: var(--ds-muted);
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+
+/* ---- Pager ---------------------------------------------------------------- */
+:where(.miniui-root, [data-miniui-root]) .mini-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: var(--ds-gap);
+}
+:where(.miniui-root, [data-miniui-root]) .mini-pager-status {
+  font-size: 12px;
+  color: var(--ds-muted);
+}
+
+/* ---- Keyboard focus in grids and the row drawer ---------------------------- */
+:where(.miniui-root, [data-miniui-root]) .mini-tr-clickable:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: -2px;
+}
+:where(.miniui-root, [data-miniui-root]) .mini-drawer-title:focus { outline: none; }
+:where(.miniui-root, [data-miniui-root]) .mini-drawer-title:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
